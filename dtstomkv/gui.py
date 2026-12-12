@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 from tkinter import ttk, filedialog, messagebox, scrolledtext
 
+from .artwork import IMAGE_EXTENSIONS, LAYOUTS
 from .core import Converter, Options, Cancelled, SUPPORTED_EXTS, default_output, detect_bit_depth
 
 
@@ -55,6 +56,13 @@ class App:
 
     def options(self, prefix, **kwargs):
         video = getattr(self, prefix + "_video_mode", None)
+        if video:
+            kwargs.setdefault("video", video.get())
+        if kwargs.get("video") == "visual":
+            selected = getattr(self, prefix + "_layout").get()
+            kwargs["layout"] = next(key for key, label in LAYOUTS.items() if label == selected)
+            if kwargs["layout"] != "color":
+                kwargs["image"] = getattr(self, prefix + "_image").get().strip()
         return Options(codec=getattr(self, prefix + "_codec").get(),
                        bit_depth=getattr(self, prefix + "_bit").get(),
                        sample_rate=getattr(self, prefix + "_rate").get(),
@@ -62,7 +70,40 @@ class App:
                        copy_ac3=self.copy_ac3.get(),
                        max_channels={"5.1": 6, "7.1": 8}[self.max_channels.get()],
                        overwrite=self.overwrite.get(), bitrate=self.bitrate.get(),
-                       **({"video": video.get()} | kwargs if video else kwargs))
+                       **kwargs)
+
+    def artwork_controls(self, parent, prefix, row):
+        frame = ttk.Frame(parent)
+        frame.grid(row=row, column=0, columnspan=3, sticky="ew", padx=5, pady=3)
+        layout = tk.StringVar(value=LAYOUTS["color"])
+        image = tk.StringVar()
+        setattr(self, prefix + "_layout", layout)
+        setattr(self, prefix + "_image", image)
+        ttk.Label(frame, text="Оформление:").pack(side="left")
+        ttk.Combobox(frame, textvariable=layout, values=list(LAYOUTS.values()), width=22,
+                     state="readonly").pack(side="left", padx=6)
+        ttk.Label(frame, text="Файл (пусто — автопоиск):").pack(side="left")
+        entry = ttk.Entry(frame, textvariable=image, width=20)
+        entry.pack(side="left", fill="x", expand=True, padx=5)
+
+        def browse():
+            patterns = ["*" + ext for suffix in IMAGE_EXTENSIONS for ext in (suffix, suffix.upper())]
+            path = filedialog.askopenfilename(title="Выберите изображение",
+                                              filetypes=[("Изображения", patterns), ("Все файлы", "*")])
+            if path:
+                image.set(path)
+
+        button = ttk.Button(frame, text="...", width=3, command=browse)
+        button.pack(side="left")
+
+        def toggle(*_):
+            state = "disabled" if layout.get() == LAYOUTS["color"] else "normal"
+            entry.configure(state=state)
+            button.configure(state=state)
+
+        layout.trace_add("write", toggle)
+        toggle()
+        return frame
 
     def validate_paths(self, source, output):
         if not source or not output:
@@ -201,6 +242,7 @@ class App:
         self.s_track_title = tk.StringVar(value="Full Album"); ttk.Entry(self.s_vis_frame, textvariable=self.s_track_title, width=50).grid(row=1, column=1, **pad)
         ttk.Label(self.s_vis_frame, text="Разрешение:").grid(row=2, column=0, sticky='w', **pad)
         self.s_res = tk.StringVar(value="1280x720"); ttk.Combobox(self.s_vis_frame, textvariable=self.s_res, values=["1280x720","1920x1080"], width=14).grid(row=2, column=1, sticky='w', **pad)
+        self.artwork_controls(self.s_vis_frame, "s", 3)
 
         self.s_use_cue = tk.BooleanVar(value=False)
         ttk.Checkbutton(f, text="Добавить главы из CUE (без разбивки)", variable=self.s_use_cue, command=self.toggle_simple_cue).grid(row=r, column=0, columnspan=3, sticky='w', **pad); r+=1
@@ -300,6 +342,7 @@ class App:
         self.v_album = tk.StringVar(value="Unknown Album"); ttk.Entry(self.v_vis_frame, textvariable=self.v_album, width=50).grid(row=0, column=1, **pad)
         ttk.Label(self.v_vis_frame, text="Разрешение:").grid(row=1, column=0, sticky='w', **pad)
         self.v_res = tk.StringVar(value="1280x720"); ttk.Combobox(self.v_vis_frame, textvariable=self.v_res, values=["1280x720","1920x1080"], width=14).grid(row=1, column=1, sticky='w', **pad)
+        self.artwork_controls(self.v_vis_frame, "v", 2)
 
         af = ttk.LabelFrame(f, text="Аудио (битность применяется к LPCM)")
         af.grid(row=r, column=0, columnspan=3, sticky='we', **pad); r+=1
@@ -355,6 +398,11 @@ class App:
         ttk.Radiobutton(vid_frame, text="Без видео (только аудио)", variable=self.b_video_mode, value="none").pack(anchor='w')
         ttk.Radiobutton(vid_frame, text="Копировать видео (если есть)", variable=self.b_video_mode, value="copy").pack(anchor='w')
         ttk.Radiobutton(vid_frame, text="Создать визуализацию", variable=self.b_video_mode, value="visual").pack(anchor='w')
+        artwork = self.artwork_controls(f, "b", r)
+        r += 1
+        artwork.grid_remove()
+        self.b_video_mode.trace_add("write", lambda *_: artwork.grid() if self.b_video_mode.get() == "visual"
+                                    else artwork.grid_remove())
         
         af = ttk.LabelFrame(f, text="Аудио (битность применяется к LPCM)")
         af.grid(row=r, column=0, columnspan=3, sticky='we', **pad); r+=1

@@ -11,6 +11,7 @@ import wave
 from dataclasses import dataclass
 from pathlib import Path
 
+from .artwork import prepare_artwork
 from .cue import parse_cue, write_chapters
 from .runtime import executable, font_path, process_options
 
@@ -259,6 +260,8 @@ class Options:
     normalize_channels: bool = True
     max_channels: int = 6
     copy_ac3: bool = True
+    layout: str = "color"
+    image: str = ""
 
 
 class Converter:
@@ -346,8 +349,15 @@ class Converter:
     def visualization(self, source, tracks, duration, options, work, format_label=""):
         shutil.copyfile(font_path(self.font), work / "font.ttf")
         width, height = map(int, options.resolution.split("x"))
+        layout = prepare_artwork(source, options.layout, options.image, (width, height), work, self.log)
+        side = layout == "left"
+        x = "w*0.47" if side else "(w-text_w)/2"
+        align = "L" if side else "C"
+        album_y, track_y, cue_y, timer_y, format_y = (
+            (0.21, 0.44, 0.585, 0.655, 0.78) if side else (0.25, 0.5, 0.65, 0.72, 0.85)
+        )
         scale = min(width / 1280, height / 720)
-        available = max(1, int(width * 0.9))
+        available = max(1, int(width * (0.48 if side else 0.9)))
         album, album_size = fit_text(options.album or source.stem, work / "font.ttf",
                                      max(1, round(48 * scale)), available, lines=1)
         (work / "album.txt").write_text(album, encoding="utf-8")
@@ -363,9 +373,14 @@ class Converter:
             color = sound_color(analysis[i])
             enable = f"gte(t,{start})*lt(t,{end})"
             filters.append(f"drawbox=color={color}:t=fill:enable='{enable}'")
+        if layout != "color":
+            # The generated color stream sets the duration and FPS, including after the still image ends.
+            position = "x=W*0.235-w/2:y=(H-h)/2" if side else "x=0:y=0"
+            filters = [",".join(filters) + "[base];movie=artwork.png,format=yuva420p[art];"
+                       f"[base][art]overlay={position}:repeatlast=1"]
         filters.append("drawtext=fontfile=font.ttf:textfile=album.txt:expansion=none:"
-                       f"fontcolor=white:fontsize={album_size}:x=(w-text_w)/2:y=h*0.25")
-        timer_style = f"expansion=normal:fontcolor=white:fontsize={max(1, round(30 * scale))}:x=(w-text_w)/2"
+                       f"fontcolor=white:fontsize={album_size}:x={x}:y=h*{album_y}")
+        timer_style = f"expansion=normal:fontcolor=white:fontsize={max(1, round(30 * scale))}:x={x}"
         for i, track in enumerate(tracks):
             start = 0 if i == 0 else track["start"]
             end = tracks[i + 1]["start"] if i + 1 < len(tracks) else duration
@@ -374,19 +389,19 @@ class Converter:
             title, size = fit_text(title, work / "font.ttf", max(1, round(36 * scale)), available)
             (work / f"track{i}.txt").write_text(title, encoding="utf-8")
             filters.append(f"drawtext=fontfile=font.ttf:textfile=track{i}.txt:expansion=none:"
-                           f"fontcolor=white:fontsize={size}:text_align=C:line_spacing={max(1, round(8 * scale))}:"
-                           f"x=(w-text_w)/2:y=h*0.5-text_h/2:enable='{enable}'")
+                           f"fontcolor=white:fontsize={size}:text_align={align}:line_spacing={max(1, round(8 * scale))}:"
+                           f"x={x}:y=h*{track_y}-text_h/2:enable='{enable}'")
             if options.cue:
                 timer = playback_timer(end - track["start"], track["start"])
                 (work / f"timer{i}.txt").write_text(timer, encoding="utf-8")
                 filters.append(f"drawtext=fontfile=font.ttf:textfile=timer{i}.txt:{timer_style}:"
-                               f"y=h*0.65:enable='{enable}'")
+                               f"y=h*{cue_y}:enable='{enable}'")
         (work / "timer.txt").write_text(playback_timer(duration), encoding="utf-8")
-        filters.append(f"drawtext=fontfile=font.ttf:textfile=timer.txt:{timer_style}:y=h*0.72")
+        filters.append(f"drawtext=fontfile=font.ttf:textfile=timer.txt:{timer_style}:y=h*{timer_y}")
         label, label_size = fit_text(format_label, work / "font.ttf", max(1, round(24 * scale)), available, lines=1)
         (work / "format.txt").write_text(label, encoding="utf-8")
         filters.append("drawtext=fontfile=font.ttf:textfile=format.txt:expansion=none:"
-                       f"fontcolor=white:fontsize={label_size}:x=(w-text_w)/2:y=h*0.85")
+                       f"fontcolor=white:fontsize={label_size}:x={x}:y=h*{format_y}")
         (work / "visual.txt").write_text(",".join(filters), encoding="utf-8")
 
     def convert(self, source, destination, options=None):

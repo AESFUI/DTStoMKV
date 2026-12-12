@@ -62,6 +62,7 @@ class BatchTests(unittest.TestCase):
             app.stop_event = threading.Event()
             master = tk.Tcl()
             for name, value in {"b_in_dir": directory, "b_out_dir": "", "b_video_mode": "visual",
+                                "b_layout": "Обложка слева", "b_image": "Фон.png",
                                 "b_codec": "lpcm", "b_bit": "Auto", "b_rate": "Auto", "bitrate": "448k"}.items():
                 setattr(app, name, tk.StringVar(master=master, value=value))
             app.overwrite = tk.BooleanVar(master=master, value=False)
@@ -73,12 +74,16 @@ class BatchTests(unittest.TestCase):
             app.copy_ac3.set(False)
             app.max_channels.set("7.1")
             app.b_video_mode.set("none")
+            app.b_layout.set("Только цвет")
+            app.b_image.set("")
             engine = Mock()
             with patch.object(app, "converter", return_value=engine):
                 task()
             self.assertEqual(engine.convert.call_count, 2)
             for call in engine.convert.call_args_list:
                 self.assertEqual(call.args[2].video, "visual")
+                self.assertEqual(call.args[2].layout, "left")
+                self.assertEqual(call.args[2].image, "Фон.png")
                 self.assertTrue(call.args[2].normalize_channels)
                 self.assertTrue(call.args[2].copy_ac3)
                 self.assertEqual(call.args[2].max_channels, 6)

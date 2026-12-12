@@ -4,6 +4,7 @@ import sys
 import threading
 from pathlib import Path
 
+from .artwork import LAYOUTS
 from .core import Cancelled, Converter, Options, default_output
 
 
@@ -30,6 +31,11 @@ def main(argv=None):
     convert.add_argument("--cue", default="")
     convert.add_argument("--album", default="")
     convert.add_argument("--title", default="Full Album")
+    convert.add_argument("--layout", choices=LAYOUTS,
+                         help="Оформление визуализации: color — только цвет, left — обложка слева, "
+                              "background — изображение на фоне")
+    convert.add_argument("--image", default="", help="JPG, PNG или WebP. Без --layout выбирается left. "
+                         "Если путь пуст, в режимах left и background действует автопоиск")
     convert.add_argument("--resolution", default="1280x720")
     convert.add_argument("--bitrate", default="448k")
     convert.add_argument("--fps", type=int, default=10)
@@ -45,6 +51,12 @@ def main(argv=None):
         from .gui import main as gui_main
         gui_main()
         return 0
+    if args.image and args.layout == "color":
+        parser.error("--image несовместим с --layout color")
+    if (args.image or args.layout in ("left", "background")) and args.video != "visual":
+        parser.error("Для изображения укажите --video visual")
+    if not args.layout:
+        args.layout = "left" if args.image else "color"
     stop = threading.Event()
     try:
         engine = Converter(args.ffmpeg, args.ffprobe, args.font, stop_event=stop)

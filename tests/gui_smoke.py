@@ -11,6 +11,14 @@ root.update()
 assert len(app.nb.tabs()) == 3
 for prefix in ("s", "v", "b"):
     assert app.options(prefix).codec == "lpcm"
+    assert app.options(prefix, video="visual").layout == "color"
+    getattr(app, prefix + "_layout").set("Изображение на фоне")
+    getattr(app, prefix + "_image").set("Альбом.jpg")
+    visual = app.options(prefix, video="visual")
+    assert (visual.layout, visual.image) == ("background", "Альбом.jpg")
+    assert not app.options(prefix, video="copy").image
+    getattr(app, prefix + "_layout").set("Только цвет")
+    assert not app.options(prefix, video="visual").image
     assert not hasattr(app, prefix + "_video_profile")
     assert app.options(prefix).normalize_channels is True
     assert app.options(prefix).copy_ac3 is True
