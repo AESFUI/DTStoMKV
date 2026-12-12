@@ -100,14 +100,17 @@ class VisualIntegrationTests(unittest.TestCase):
             work = Path(directory)
             shutil.copyfile(font, work / "font.ttf")
             engine = Converter(log=lambda message: None)
-            cases = ((199.9, 61, "01:01 / 03:19"),
-                     (3599.9, 3599, "59:59 / 59:59"),
-                     (3600, 61, "00:01:01 / 01:00:00"),
-                     (3600, 3599, "00:59:59 / 01:00:00"),
-                     (3661.9, 3600, "01:00:00 / 01:01:01"))
-            for duration, elapsed, expected in cases:
-                with self.subTest(duration=duration, elapsed=elapsed):
-                    (work / "timer.txt").write_text(playback_timer(duration), encoding="utf-8")
+            cases = ((199.9, 0, 61, "01:01 / 03:19"),
+                     (3599.9, 0, 3599, "59:59 / 59:59"),
+                     (3600, 0, 61, "00:01:01 / 01:00:00"),
+                     (3600, 0, 3599, "00:59:59 / 01:00:00"),
+                     (3661.9, 0, 3600, "01:00:00 / 01:01:01"),
+                     (199.9, 2, 0, "00:00 / 03:19"),
+                     (199.9, 3600.4, 3662, "01:01 / 03:19"),
+                     (3661.9, 120, 3720, "01:00:00 / 01:01:01"))
+            for duration, start, elapsed, expected in cases:
+                with self.subTest(duration=duration, start=start, elapsed=elapsed):
+                    (work / "timer.txt").write_text(playback_timer(duration, start), encoding="utf-8")
                     (work / "expected.txt").write_text(expected, encoding="utf-8")
                     def render(filename, expansion):
                         return engine.run([engine.ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=s=640x64:r=1",
@@ -115,6 +118,32 @@ class VisualIntegrationTests(unittest.TestCase):
                                            f"textfile={filename}:expansion={expansion}:fontcolor=white:fontsize=24",
                                            "-frames:v", "1", "-f", "framemd5", "-"], cwd=work, capture=True)
                     self.assertEqual(render("timer.txt", "normal"), render("expected.txt", "none"))
+
+    def test_cue_resets_only_the_upper_timer_at_track_boundary(self):
+        try:
+            font_path()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            engine = Converter(log=lambda message: None)
+            source, cue, output = work / "album.wav", work / "album.cue", work / "album.mkv"
+            engine.run([engine.ffmpeg, "-v", "error", "-f", "lavfi", "-i", "anullsrc=d=4.8", str(source)])
+            cue.write_text("TRACK 01 AUDIO\nINDEX 01 00:00:00\nTRACK 02 AUDIO\nINDEX 01 00:02:30\n",
+                           encoding="utf-8")
+            engine.convert(source, output, Options(video="visual", cue=str(cue), resolution="640x360",
+                                                   fps=5, crf=0))
+            raw = work / "frames.gray"
+            engine.run([engine.ffmpeg, "-v", "error", "-i", str(output), "-f", "rawvideo",
+                        "-pix_fmt", "gray", str(raw)])
+            frames = np.frombuffer(raw.read_bytes(), dtype=np.uint8).reshape(-1, 360, 640)
+            track, album = frames[:, 230:254], frames[:, 256:280]
+            # Two identical 2.4 s tracks. Frame 12 is the first frame of track two.
+            self.assertGreater(track[0].max(), 200)
+            self.assertFalse(np.array_equal(track[11], track[12]))
+            np.testing.assert_array_equal(track[:12], track[12:])
+            np.testing.assert_array_equal(album[11], album[12])
+            self.assertFalse(np.array_equal(album[0], album[12]))
 
     def test_modes_log_audio_and_visual_frame_contains_format(self):
         try:
@@ -162,6 +191,8 @@ class VisualIntegrationTests(unittest.TestCase):
                         engine.run([engine.ffmpeg, "-v", "error", "-i", str(output), "-frames:v", "1",
                                     "-f", "rawvideo", "-pix_fmt", "rgb24", str(raw)])
                         pixels = np.frombuffer(raw.read_bytes(), dtype=np.uint8).reshape(240, 320, 3)
+                        # Without a CUE only the album timer is present.
+                        self.assertFalse(np.any(np.all(pixels[154:170] > 200, axis=2)))
                         # White text in the format row, safely inside the picture.
                         self.assertTrue(np.any(np.all(pixels[204:230, 16:304] > 200, axis=2)))
 

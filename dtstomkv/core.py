@@ -162,14 +162,16 @@ def audio_format(codec, rate, channels, depth=None, layout=None):
     return " · ".join(parts)
 
 
-def playback_timer(duration):
-    """Drawtext expansion with whole seconds and hours only for hour-long media."""
-    seconds = max(0, int(duration))
+def playback_timer(duration, start=0):
+    """Drawtext expansion for the elapsed and total time of an album or track."""
+    # Allow for floating-point subtraction at whole seconds after a CUE boundary.
+    seconds = max(0, int(round(duration, 9)))
+    clock = f"max(0,t-{start}+1e-9)" if start else "t"
     if seconds >= 3600:
-        expressions = ("trunc(t/3600)", "mod(trunc(t/60),60)", "mod(trunc(t),60)")
+        expressions = (f"trunc({clock}/3600)", f"mod(trunc({clock}/60),60)", f"mod(trunc({clock}),60)")
         total = f"{seconds // 3600:02d}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
     else:
-        expressions = ("trunc(t/60)", "mod(trunc(t),60)")
+        expressions = (f"trunc({clock}/60)", f"mod(trunc({clock}),60)")
         total = f"{seconds // 60:02d}:{seconds % 60:02d}"
     elapsed = ":".join("%{eif:" + expression + ":d:2}" for expression in expressions)
     return elapsed + " / " + total
@@ -363,19 +365,24 @@ class Converter:
             filters.append(f"drawbox=color={color}:t=fill:enable='{enable}'")
         filters.append("drawtext=fontfile=font.ttf:textfile=album.txt:expansion=none:"
                        f"fontcolor=white:fontsize={album_size}:x=(w-text_w)/2:y=h*0.25")
+        timer_style = f"expansion=normal:fontcolor=white:fontsize={max(1, round(30 * scale))}:x=(w-text_w)/2"
         for i, track in enumerate(tracks):
             start = 0 if i == 0 else track["start"]
             end = tracks[i + 1]["start"] if i + 1 < len(tracks) else duration
+            enable = f"gte(t,{start})*lt(t,{end})"
             title = f"{track['num']:02d}. {track['title']}" if len(tracks) > 1 else track["title"]
             title, size = fit_text(title, work / "font.ttf", max(1, round(36 * scale)), available)
             (work / f"track{i}.txt").write_text(title, encoding="utf-8")
             filters.append(f"drawtext=fontfile=font.ttf:textfile=track{i}.txt:expansion=none:"
                            f"fontcolor=white:fontsize={size}:text_align=C:line_spacing={max(1, round(8 * scale))}:"
-                           f"x=(w-text_w)/2:y=h*0.5-text_h/2:"
-                           f"enable='gte(t,{start})*lt(t,{end})'")
+                           f"x=(w-text_w)/2:y=h*0.5-text_h/2:enable='{enable}'")
+            if options.cue:
+                timer = playback_timer(end - track["start"], track["start"])
+                (work / f"timer{i}.txt").write_text(timer, encoding="utf-8")
+                filters.append(f"drawtext=fontfile=font.ttf:textfile=timer{i}.txt:{timer_style}:"
+                               f"y=h*0.65:enable='{enable}'")
         (work / "timer.txt").write_text(playback_timer(duration), encoding="utf-8")
-        filters.append("drawtext=fontfile=font.ttf:textfile=timer.txt:expansion=normal:"
-                       f"fontcolor=white:fontsize={max(1, round(30 * scale))}:x=(w-text_w)/2:y=h*0.72")
+        filters.append(f"drawtext=fontfile=font.ttf:textfile=timer.txt:{timer_style}:y=h*0.72")
         label, label_size = fit_text(format_label, work / "font.ttf", max(1, round(24 * scale)), available, lines=1)
         (work / "format.txt").write_text(label, encoding="utf-8")
         filters.append("drawtext=fontfile=font.ttf:textfile=format.txt:expansion=none:"
