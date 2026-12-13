@@ -15,7 +15,8 @@ from .artwork import prepare_artwork
 from .cue import parse_cue, write_chapters
 from .runtime import executable, font_path, process_options
 
-SUPPORTED_EXTS = (".mkv", ".aob", ".wav", ".dts", ".mlp", ".mka", ".ts", ".flac", ".ac3", ".m4a", ".truehd")
+SUPPORTED_EXTS = (".mkv", ".aob", ".wav", ".dts", ".mlp", ".mka", ".ts", ".flac", ".ac3", ".m4a", ".truehd",
+                  ".dsf")
 
 
 class Cancelled(RuntimeError):
@@ -87,6 +88,9 @@ class EncodingProgress:
 
 
 def detect_bit_depth(stream):
+    """Choose the PCM depth from the input format when the user selects Auto."""
+    if audio_codec_name(stream.get("codec_name", "")) == "DSD":
+        return 24
     for key in ("bits_per_raw_sample", "bits_per_sample"):
         value = int(stream.get(key) or 0)
         if value > 0:
@@ -151,11 +155,16 @@ def normalized_channel_map(layout, channels, codec, max_channels=6):
 def audio_codec_name(codec):
     if codec.startswith("pcm_"):
         return "LPCM"
+    if codec.startswith("dsd_"):
+        return "DSD"
     return {"lpcm": "LPCM", "ac3": "AC3", "truehd": "TrueHD"}.get(codec, codec.upper())
 
 
 def audio_format(codec, rate, channels, depth=None, layout=None):
     name = audio_codec_name(codec)
+    if name == "DSD":
+        # FFmpeg reports the rate of packed bytes, eight DSD samples each.
+        return f"DSD · 1 bit · {rate * 8 / 1_000_000:g} MHz · {layout or f'{channels} ch'}"
     parts = [name]
     if depth and (name in ("LPCM", "FLAC", "TrueHD", "MLP")):
         parts.append(f"{depth} bit")
@@ -433,16 +442,23 @@ class Converter:
         audio = next((s for s in data.get("streams", []) if s.get("codec_type") == "audio"), None)
         if audio is None:
             raise ValueError("Нет аудиопотоков")
-        copy_audio = options.copy_ac3 and audio.get("codec_name") == "ac3"
+        source_codec = audio.get("codec_name", "unknown")
+        copy_audio = options.copy_ac3 and source_codec == "ac3"
         depth = detect_bit_depth(audio) if options.bit_depth == "Auto" else int(options.bit_depth)
-        rate = (int(audio.get("sample_rate", 48000)) if copy_audio or options.sample_rate == "Auto"
-                else int(options.sample_rate))
+        source_rate = int(audio.get("sample_rate") or 48000)
+        if copy_audio:
+            rate = source_rate
+        elif options.sample_rate != "Auto":
+            rate = int(options.sample_rate)
+        elif audio_codec_name(source_codec) == "DSD":
+            rate = 48000 if options.codec in ("ac3", "truehd") else 88200
+        else:
+            rate = source_rate
         if rate <= 0:
             raise ValueError("Частота должна быть положительной")
         channels = int(audio.get("channels", 2))
-        self.log("Исходный звук: " + audio_format(audio.get("codec_name", "unknown"),
-                 int(audio.get("sample_rate") or rate), channels, detect_bit_depth(audio), audio.get("channel_layout")))
         layout = audio.get("channel_layout")
+        self.log("Исходный звук: " + audio_format(source_codec, source_rate, channels, detect_bit_depth(audio), layout))
         channel_filter = ""
         if copy_audio:
             self.log("AC3: прямое копирование без перекодирования; частота, битрейт и каналы сохраняются.")
@@ -478,7 +494,7 @@ class Converter:
                 visual_tracks = tracks or [{"num": 1, "title": options.title, "start": 0.0}]
                 if tracks and tracks[-1]["start"] >= duration:
                     raise ValueError("CUE выходит за длительность аудио")
-                visual_label = audio_codec_name(audio.get("codec_name", "unknown")) + " -> " + format_label
+                visual_label = audio_codec_name(source_codec) + " -> " + format_label
                 self.visualization(source, visual_tracks, duration, options, work, visual_label)
                 # Limit only generated video: an estimated duration must not cut copied audio packets.
                 command += ["-f", "lavfi", "-i",

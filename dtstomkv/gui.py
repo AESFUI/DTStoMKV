@@ -7,7 +7,8 @@ from pathlib import Path
 from tkinter import ttk, filedialog, messagebox, scrolledtext
 
 from .artwork import IMAGE_EXTENSIONS, LAYOUTS
-from .core import Converter, Options, Cancelled, SUPPORTED_EXTS, default_output, detect_bit_depth
+from .core import (Converter, Options, Cancelled, SUPPORTED_EXTS, audio_codec_name, audio_format,
+                   default_output, detect_bit_depth)
 
 
 class App:
@@ -255,7 +256,7 @@ class App:
         ttk.Label(af, text="Битность:").grid(row=0, column=0, sticky='w', padx=5)
         self.s_bit = tk.StringVar(value="Auto"); ttk.Combobox(af, textvariable=self.s_bit, values=["Auto","16","24","32"], state='readonly', width=8).grid(row=0, column=1, sticky='w', padx=5)
         ttk.Label(af, text="Частота:").grid(row=0, column=2, sticky='w', padx=5)
-        self.s_rate = tk.StringVar(value="Auto"); ttk.Combobox(af, textvariable=self.s_rate, values=["Auto","44100","48000","96000"], state='readonly', width=10).grid(row=0, column=3, sticky='w', padx=5)
+        self.s_rate = tk.StringVar(value="Auto"); ttk.Combobox(af, textvariable=self.s_rate, values=["Auto","44100","48000","88200","96000"], state='readonly', width=10).grid(row=0, column=3, sticky='w', padx=5)
         ttk.Label(af, text="Кодек:").grid(row=1, column=0, sticky='w', padx=5)
         self.s_codec = tk.StringVar(value="lpcm")
         ttk.Combobox(af, textvariable=self.s_codec, values=["lpcm", "flac", "ac3", "truehd"],
@@ -293,6 +294,10 @@ class App:
             for s in d.get("streams", []):
                 ct = s.get("codec_type")
                 if ct == "audio":
+                    if audio_codec_name(s.get("codec_name", "")) == "DSD":
+                        lines.append("AUDIO: " + audio_format(s["codec_name"], int(s["sample_rate"]),
+                                                              s["channels"], layout=s.get("channel_layout")))
+                        continue
                     depth = detect_bit_depth(s)
                     automatic = not any(int(s.get(key) or 0) > 0
                                         for key in ("bits_per_raw_sample", "bits_per_sample"))
@@ -349,7 +354,7 @@ class App:
         ttk.Label(af, text="Битность:").grid(row=0, column=0, sticky='w', padx=5)
         self.v_bit = tk.StringVar(value="Auto"); ttk.Combobox(af, textvariable=self.v_bit, values=["Auto","16","24","32"], state='readonly', width=8).grid(row=0, column=1, sticky='w', padx=5)
         ttk.Label(af, text="Частота:").grid(row=0, column=2, sticky='w', padx=5)
-        self.v_rate = tk.StringVar(value="Auto"); ttk.Combobox(af, textvariable=self.v_rate, values=["Auto","44100","48000","96000"], state='readonly', width=10).grid(row=0, column=3, sticky='w', padx=5)
+        self.v_rate = tk.StringVar(value="Auto"); ttk.Combobox(af, textvariable=self.v_rate, values=["Auto","44100","48000","88200","96000"], state='readonly', width=10).grid(row=0, column=3, sticky='w', padx=5)
         ttk.Label(af, text="Кодек:").grid(row=1, column=0, sticky='w', padx=5)
         self.v_codec = tk.StringVar(value="lpcm")
         ttk.Combobox(af, textvariable=self.v_codec, values=["lpcm", "flac", "ac3", "truehd"],
@@ -409,7 +414,7 @@ class App:
         ttk.Label(af, text="Битность:").grid(row=0, column=0, sticky='w', padx=5)
         self.b_bit = tk.StringVar(value="Auto"); ttk.Combobox(af, textvariable=self.b_bit, values=["Auto","16","24","32"], state='readonly', width=8).grid(row=0, column=1, sticky='w', padx=5)
         ttk.Label(af, text="Частота:").grid(row=0, column=2, sticky='w', padx=5)
-        self.b_rate = tk.StringVar(value="Auto"); ttk.Combobox(af, textvariable=self.b_rate, values=["Auto","44100","48000","96000"], state='readonly', width=10).grid(row=0, column=3, sticky='w', padx=5)
+        self.b_rate = tk.StringVar(value="Auto"); ttk.Combobox(af, textvariable=self.b_rate, values=["Auto","44100","48000","88200","96000"], state='readonly', width=10).grid(row=0, column=3, sticky='w', padx=5)
         ttk.Label(af, text="Кодек:").grid(row=1, column=0, sticky='w', padx=5)
         self.b_codec = tk.StringVar(value="lpcm")
         ttk.Combobox(af, textvariable=self.b_codec, values=["lpcm", "flac", "ac3", "truehd"],

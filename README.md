@@ -24,7 +24,8 @@
 
 Обрабатывается первый аудиопоток; в режиме копирования — первый видеопоток.
 Субтитры, вложения и дополнительные аудиопотоки в результат не переносятся.
-Частые входные форматы: WAV (включая DTS-CD), DTS, MLP, AOB, MKV, MKA, TS, FLAC, AC3.
+Частые входные форматы: WAV (включая DTS-CD), DTS, MLP, AOB, MKV, MKA, TS, FLAC, AC3
+и DSF с многоканальным DSD.
 Доступность декодеров и кодировщиков определяется установленной сборкой FFmpeg.
 
 ## Linux
@@ -58,6 +59,7 @@ py -3 -m venv .venv
 
 ```bash
 python -m dtstomkv convert input.dts output.mkv
+python -m dtstomkv convert album.dsf album.mkv --video visual --cue album.cue
 python -m dtstomkv convert input.dts
 python -m dtstomkv convert input.mkv /path/to/existing/output-folder/
 python -m dtstomkv convert input.mkv output.mkv --video copy --bit-depth 24
@@ -69,6 +71,13 @@ python -m dtstomkv convert input.wav output.mkv --codec ac3 --bitrate 640k --sam
 python -m dtstomkv convert input.wav output.mkv --codec truehd --sample-rate 48000
 python -m dtstomkv convert --help
 ```
+
+DSF принимается во всех вкладках GUI и в CLI. FFmpeg декодирует DSD
+для записи звука в выбранном выходном кодеке. При настройках `Auto` для DSF
+выход LPCM составляет 24 бита и 88,2 кГц, FLAC использует 88,2 кГц,
+AC3 и TrueHD — 48 кГц. Частоту можно выбрать вручную. Все шесть каналов исходного 5.1
+сохраняются. Для остальных раскладок действуют обычные настройки нормализации каналов.
+На визуализации, например, будет `DSD -> LPCM · 24 bit · 88.2 kHz · 5.1`.
 
 Исходный Dolby Digital (AC3), в том числе внутри WAV, по умолчанию переносится
 без перекодирования: сохраняются битрейт, частота и раскладка каналов, включая 5.0.
