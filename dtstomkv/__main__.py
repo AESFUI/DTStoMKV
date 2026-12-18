@@ -6,9 +6,11 @@ from pathlib import Path
 
 from .artwork import LAYOUTS
 from .core import Cancelled, Converter, Options, default_output
+from .runtime import configure_cli_output
 
 
 def main(argv=None):
+    configure_cli_output()
     parser = argparse.ArgumentParser(description="Audio → MKV (Linux / Windows)")
     commands = parser.add_subparsers(dest="command")
     commands.add_parser("gui", help="Открыть графический интерфейс")

@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from dtstomkv.runtime import executable, process_options
+from dtstomkv.runtime import configure_cli_output, executable, process_options
 
 
 def is_5_1(stream):
@@ -63,4 +63,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    configure_cli_output()
     sys.exit(main())

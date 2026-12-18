@@ -35,7 +35,8 @@ class ConversionTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="Тест audio ' % ")
         self.addCleanup(self.temp.cleanup)
-        self.directory = Path(self.temp.name)
+        # Windows TEMP may contain a short 8.3 alias; convert() resolves it.
+        self.directory = Path(self.temp.name).resolve()
         self.source = self.directory / "Исходный звук.wav"
         self.engine = Converter(log=lambda message: None)
         self.ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=1.6:sample_rate=48000",
@@ -221,8 +222,10 @@ class ConversionTests(unittest.TestCase):
     def test_cli(self):
         output = self.directory / "cli.mkv"
         result = subprocess.run([sys.executable, "-m", "dtstomkv", "convert", str(self.source),
-                                 str(output), "--codec", "flac"], capture_output=True)
+                                 str(output), "--codec", "flac"], capture_output=True,
+                                env={**os.environ, "PYTHONIOENCODING": "cp1252"})
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(self.source.name, result.stdout.decode("utf-8"))
         self.assertEqual(self.engine.probe(output)["streams"][0]["codec_name"], "flac")
 
 

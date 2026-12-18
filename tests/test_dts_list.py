@@ -15,7 +15,7 @@ from dtstomkv.runtime import process_options
 class LayoutTests(unittest.TestCase):
     def test_groups_layouts_and_unknown_channel_counts(self):
         with tempfile.TemporaryDirectory() as directory:
-            folder = Path(directory)
+            folder = Path(directory).resolve()
             layouts = (("b", 8, "7.1"), ("a", 2, "stereo"), ("c", 8, "7.1"),
                        ("d", 6, None), ("e", 7, None), ("f", 6, "5.1(side)"))
             streams = {}
@@ -50,7 +50,7 @@ class LayoutTests(unittest.TestCase):
 class DtsListTests(unittest.TestCase):
     def test_recursive_scan_and_errors(self):
         with tempfile.TemporaryDirectory(prefix="Музыка ") as directory:
-            folder = Path(directory)
+            folder = Path(directory).resolve()
             nested = folder / "Альбом"
             nested.mkdir()
             stereo, surround = nested / "stereo.DTS", folder / "surround.dts"

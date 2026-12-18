@@ -1,7 +1,15 @@
 """The only OS-dependent defaults used by the application."""
 import os
 import shutil
+import sys
 from pathlib import Path
+
+
+def configure_cli_output():
+    """Keep Cyrillic messages and filenames intact in redirected CLI output."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure") and not stream.isatty():
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
 
 
 def executable(name, explicit=None):
