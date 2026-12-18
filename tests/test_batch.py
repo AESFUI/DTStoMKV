@@ -76,11 +76,10 @@ class BatchTests(unittest.TestCase):
             app.b_video_mode.set("none")
             app.b_layout.set("Только цвет")
             app.b_image.set("")
-            engine = Mock()
+            engine = Mock(on_progress=app.report_progress)
             def convert(*args):
-                engine.on_progress(0.0)
-                engine.on_progress(50.0)
-                engine.on_progress(100.0)
+                for percent in (0.0, 100.0, 0.0, 50.0, 100.0):
+                    engine.on_progress(percent)
             engine.convert.side_effect = convert
             with patch.object(app, "converter", return_value=engine):
                 task()
@@ -97,8 +96,7 @@ class BatchTests(unittest.TestCase):
                 kind, value = app.events.get()
                 if kind == "progress":
                     percentages.append(value)
-            self.assertEqual(sorted(set(percentages)), [0.0, 25.0, 50.0, 75.0, 100.0])
-            self.assertEqual(percentages, sorted(percentages))
+            self.assertEqual(percentages, [0.0, 100.0, 0.0, 50.0, 100.0] * 2)
 
     def test_snapshot_and_repeat_batch_with_uppercase_cue(self):
         from dtstomkv.gui import App

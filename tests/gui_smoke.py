@@ -50,4 +50,27 @@ for prefix in ("s", "v", "b"):
 for prefix in ("s", "v"):
     getattr(app, prefix + "_in").set(str(Path("music") / "Альбом.dts"))
     assert Path(getattr(app, prefix + "_out").get()) == Path("music/Альбом.mkv")
+root.deiconify()
+root.update()
+for i in range(100):
+    app.log_msg(str(i))
+app.pump()
+root.update_idletasks()
+assert app.log.yview()[1] == 1.0
+app.log.event_generate("<ButtonPress-1>", x=10, y=10)
+app.log.event_generate("<ButtonRelease-1>", x=10, y=10)
+top = app.log.index("@0,0")
+app.log_msg("new line")
+app.pump()
+assert app.log.index("@0,0") == top
+app.log.yview_moveto(0)
+app.log_msg("still reading")
+app.pump()
+assert app.log.index("@0,0") == "1.0"
+app.log.event_generate("<MouseWheel>", delta=-12000)
+root.update()
+assert app.follow_log
+app.log_msg("following again")
+app.pump()
+assert app.log.yview()[1] == 1.0
 app.on_close()

@@ -20,10 +20,11 @@ class AudioInfoTests(unittest.TestCase):
         app.s_info = Mock()
         app.root = Mock()
         app.log = Mock()
+        app.log.yview.return_value = (0.0, 1.0)
+        app.log.tag_ranges.return_value = ()
         app.events = queue.Queue()
         app.stop_event = threading.Event()
         app.is_running = app.closing = False
-        app.clear_log = Mock()
         app.toggle_buttons = Mock()
         return app
 

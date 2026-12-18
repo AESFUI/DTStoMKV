@@ -381,18 +381,20 @@ class Converter:
         album, album_size = fit_text(options.album or source.stem, work / "font.ttf",
                                      max(1, round(48 * scale)), available, lines=1)
         (work / "album.txt").write_text(album, encoding="utf-8")
-        analysis = []
+        filters = []
+        self.log("Вычисление цветов треков")
+        if self.on_progress is not None:
+            self.on_progress(0.0)
         for i, track in enumerate(tracks):
             end = tracks[i + 1]["start"] if i + 1 < len(tracks) else duration
             self.log(f"Анализ трека {track['num']}: {track['title']}")
-            analysis.append(self.analyze(source, track["start"], end - track["start"], work))
-        filters = []
-        for i, track in enumerate(tracks):
+            features = self.analyze(source, track["start"], end - track["start"], work)
+            color = sound_color(features)
             start = 0 if i == 0 else track["start"]
-            end = tracks[i + 1]["start"] if i + 1 < len(tracks) else duration
-            color = sound_color(analysis[i])
             enable = f"gte(t,{start})*lt(t,{end})"
             filters.append(f"drawbox=color={color}:t=fill:enable='{enable}'")
+            if self.on_progress is not None:
+                self.on_progress(100.0 * (i + 1) / len(tracks))
         if layout != "color":
             # The generated color stream sets the duration and FPS, including after the still image ends.
             position = "x=W*0.235-w/2:y=(H-h)/2" if side else "x=0:y=0"
@@ -539,6 +541,7 @@ class Converter:
                 command += ["-strict", "experimental"]
             command += ["result.mkv"]
             self.log("Конвертация...")
+            self.log("Генерация MKV")
             progress = EncodingProgress(work / "progress.txt", duration, self.log, self.on_progress)
             progress.report()
             self.run(command, cwd=work, progress=progress)

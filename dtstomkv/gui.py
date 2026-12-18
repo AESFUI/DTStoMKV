@@ -111,6 +111,13 @@ class App:
         self.progress.grid(row=5, column=0, sticky="ew", pady=(8, 2))
         self.log = scrolledtext.ScrolledText(root, height=10)
         self.log.grid(row=6, column=0, sticky="nsew", padx=5, pady=5)
+        self.follow_log = True
+        self.log.bind("<ButtonPress>", self.pause_log)
+        self.log.bind("<KeyPress>", self.pause_log)
+        self.log.vbar.bind("<ButtonPress-1>", self.pause_log)
+        self.log.vbar.bind("<ButtonRelease-1>", self.check_log_position)
+        for event in ("<MouseWheel>", "<Button-4>", "<Button-5>", "<Down>", "<Next>", "<End>"):
+            self.log.bind(event, self.check_log_position)
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.root.after(100, self.pump)
 
@@ -180,6 +187,18 @@ class App:
 
     def clear_log(self):
         self.log.delete("1.0", "end")
+        self.follow_log = True
+
+    def pause_log(self, _event):
+        self.follow_log = False
+
+    def check_log_position(self, event):
+        self.pause_log(event)
+        # Tk's class bindings perform the scroll after the widget binding.
+        self.log.after_idle(self.resume_log_at_bottom)
+
+    def resume_log_at_bottom(self):
+        self.follow_log = self.log.yview()[1] >= 1.0 and not self.log.tag_ranges("sel")
 
     def browse_file(self, var):
         path = filedialog.askopenfilename()
@@ -250,6 +269,7 @@ class App:
             self.stop_event.set()
 
     def pump(self):
+        delay = 100
         try:
             while True:
                 kind, value = self.events.get_nowait()
@@ -264,16 +284,25 @@ class App:
                 elif kind == "info_error":
                     messagebox.showerror("Ошибка", value)
                 elif kind == "progress":
-                    self.progress.set_target(value)
+                    if value == 0:
+                        self.progress.reset()
+                    else:
+                        self.progress.set_target(value)
+                    if value == 100:
+                        # Let the animation reach 100% before a queued phase reset.
+                        delay = 400
+                        break
                 else:
+                    follow = self.follow_log and self.log.yview()[1] >= 1.0 and not self.log.tag_ranges("sel")
                     self.log.insert("end", value + "\n")
-                    self.log.see("end")
+                    if follow:
+                        self.log.see("end")
         except queue.Empty:
             pass
         if self.closing and not self.is_running:
             self.root.destroy()
             return
-        self.root.after(100, self.pump)
+        self.root.after(delay, self.pump)
 
     def on_close(self):
         self.closing = True
@@ -525,7 +554,8 @@ class App:
                 self.report_progress(position / len(files))
 
             engine = self.converter()
-            engine.on_progress = report_file_progress
+            if options.video != "visual":
+                engine.on_progress = report_file_progress
             errors = 0
             self.log_msg(f"Найдено файлов: {len(files)}")
             for i, path in enumerate(files, 1):
@@ -540,7 +570,7 @@ class App:
                 except Exception as error:
                     errors += 1
                     self.log_msg(f"Ошибка {path.name}: {error}")
-            if files:
+            if files and options.video != "visual":
                 self.report_progress(100.0)
             self.log_msg(f"Пакетная обработка завершена. Ошибок: {errors}")
         return work

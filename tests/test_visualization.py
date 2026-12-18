@@ -126,13 +126,16 @@ class VisualIntegrationTests(unittest.TestCase):
             self.skipTest(str(error))
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
-            engine = Converter(log=lambda message: None)
+            progress = []
+            engine = Converter(log=lambda message: None, on_progress=progress.append)
             source, cue, output = work / "album.wav", work / "album.cue", work / "album.mkv"
             engine.run([engine.ffmpeg, "-v", "error", "-f", "lavfi", "-i", "anullsrc=d=4.8", str(source)])
             cue.write_text("TRACK 01 AUDIO\nINDEX 01 00:00:00\nTRACK 02 AUDIO\nINDEX 01 00:02:30\n",
                            encoding="utf-8")
             engine.convert(source, output, Options(video="visual", cue=str(cue), resolution="640x360",
                                                    fps=5, crf=0))
+            self.assertEqual(progress[:4], [0, 50, 100, 0])
+            self.assertEqual(progress[-1], 100)
             raw = work / "frames.gray"
             engine.run([engine.ffmpeg, "-v", "error", "-i", str(output), "-f", "rawvideo",
                         "-pix_fmt", "gray", str(raw)])
