@@ -9,6 +9,21 @@ root.withdraw()
 app = App(root)
 root.update()
 assert len(app.nb.tabs()) == 3
+bar = app.progress
+assert bar.grid_info()["sticky"] == "ew"
+assert bar.winfo_reqheight() > bar.percent_font.metrics("linespace")
+assert bar.itemcget(bar.label, "text") == "0%"
+app.report_progress(100.0)
+app.pump()
+assert bar.animation is not None
+assert bar.value < 100.0
+finished = tk.BooleanVar(master=root)
+root.after(400, finished.set, True)
+root.wait_variable(finished)
+assert bar.itemcget(bar.label, "text") == "100%"
+assert bar.coords(bar.label) == [bar.winfo_width() / 2, bar.winfo_height() / 2]
+bar.reset()
+assert bar.itemcget(bar.label, "text") == "0%"
 for prefix in ("s", "v", "b"):
     assert app.options(prefix).codec == "lpcm"
     assert app.options(prefix, video="visual").layout == "color"

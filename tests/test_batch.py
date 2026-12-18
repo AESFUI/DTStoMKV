@@ -77,6 +77,11 @@ class BatchTests(unittest.TestCase):
             app.b_layout.set("Только цвет")
             app.b_image.set("")
             engine = Mock()
+            def convert(*args):
+                engine.on_progress(0.0)
+                engine.on_progress(50.0)
+                engine.on_progress(100.0)
+            engine.convert.side_effect = convert
             with patch.object(app, "converter", return_value=engine):
                 task()
             self.assertEqual(engine.convert.call_count, 2)
@@ -87,6 +92,13 @@ class BatchTests(unittest.TestCase):
                 self.assertTrue(call.args[2].normalize_channels)
                 self.assertTrue(call.args[2].copy_ac3)
                 self.assertEqual(call.args[2].max_channels, 6)
+            percentages = []
+            while not app.events.empty():
+                kind, value = app.events.get()
+                if kind == "progress":
+                    percentages.append(value)
+            self.assertEqual(sorted(set(percentages)), [0.0, 25.0, 50.0, 75.0, 100.0])
+            self.assertEqual(percentages, sorted(percentages))
 
     def test_snapshot_and_repeat_batch_with_uppercase_cue(self):
         from dtstomkv.gui import App
@@ -127,7 +139,9 @@ class BatchTests(unittest.TestCase):
             app.run_batch()()
             messages = []
             while not app.events.empty():
-                messages.append(app.events.get()[1])
+                kind, value = app.events.get()
+                if kind == "log":
+                    messages.append(value)
             self.assertIn("Найдено файлов: 2", messages)
             self.assertEqual(sum(message.startswith("Исходный звук:") for message in messages), 2)
             self.assertEqual(sum(message.startswith("Выходной звук: FLAC") for message in messages), 2)

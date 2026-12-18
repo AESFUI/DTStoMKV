@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import wave
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,8 +31,10 @@ def default_output(source, directory=None):
 
 class EncodingProgress:
     """Tail FFmpeg's progress file without blocking pipes or platform-specific I/O."""
-    def __init__(self, path, duration, log):
+    def __init__(self, path, duration, log, on_progress=None):
         self.path, self.duration, self.log = Path(path), duration, log
+        self.on_progress = on_progress
+        self.next_log = 0.0
         self.offset, self.pending, self.values = 0, b"", {}
         self.seconds, self.speed = 0.0, ""
 
@@ -41,10 +44,17 @@ class EncodingProgress:
         return f"{seconds // 3600:02d}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
 
     def report(self, complete=False):
-        if complete:
-            status = "100.0%" if self.duration > 0 else "завершено"
+        percent = min(99.9, 100 * self.seconds / self.duration) if self.duration > 0 else None
+        if self.on_progress is not None:
+            self.on_progress(100.0 if complete else percent)
+            now = time.monotonic()
+            if not complete and now < self.next_log:
+                return
+            self.next_log = now + 1
+        if self.duration > 0:
+            status = "100.0%" if complete else f"{percent:.1f}%"
         else:
-            status = f"{min(99.9, 100 * self.seconds / self.duration):.1f}%" if self.duration > 0 else ""
+            status = "завершено" if complete else ""
         timing = self.timestamp(self.seconds)
         if self.duration > 0:
             timing += " / " + self.timestamp(self.duration)
@@ -77,7 +87,7 @@ class EncodingProgress:
             speed = self.values.get("speed", "").strip()
             if speed and speed != "N/A":
                 self.speed = speed
-            if value == "continue":
+            if value == "continue" or (value == "end" and self.on_progress is not None):
                 self.report()
             self.values.clear()
 
@@ -274,11 +284,12 @@ class Options:
 
 
 class Converter:
-    def __init__(self, ffmpeg=None, ffprobe=None, font=None, log=print, stop_event=None):
+    def __init__(self, ffmpeg=None, ffprobe=None, font=None, log=print, stop_event=None, on_progress=None):
         self.ffmpeg = executable("ffmpeg", ffmpeg)
         self.ffprobe = executable("ffprobe", ffprobe)
         self.font = font
         self.log = log
+        self.on_progress = on_progress
         self.stop_event = stop_event if stop_event is not None else threading.Event()
         self._file_filters = None
         self._video_encoders = None
@@ -487,8 +498,9 @@ class Converter:
         # Stage beside the destination: failure/cancellation never destroys an existing file.
         with tempfile.TemporaryDirectory(prefix="dtstomkv-", dir=destination.parent) as directory:
             work = Path(directory)
+            stats_period = "0.2" if self.on_progress is not None else "1"
             command = [self.ffmpeg, "-v", "error", "-nostdin", "-nostats", "-y",
-                       "-stats_period", "1", "-progress", "progress.txt", "-i", str(source)]
+                       "-stats_period", stats_period, "-progress", "progress.txt", "-i", str(source)]
             metadata_index = 1
             if options.video == "visual":
                 visual_tracks = tracks or [{"num": 1, "title": options.title, "start": 0.0}]
@@ -527,7 +539,7 @@ class Converter:
                 command += ["-strict", "experimental"]
             command += ["result.mkv"]
             self.log("Конвертация...")
-            progress = EncodingProgress(work / "progress.txt", duration, self.log)
+            progress = EncodingProgress(work / "progress.txt", duration, self.log, self.on_progress)
             progress.report()
             self.run(command, cwd=work, progress=progress)
             if self.stop_event.is_set():

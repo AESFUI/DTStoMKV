@@ -182,17 +182,26 @@ class ConversionTests(unittest.TestCase):
     def test_progress_completes_only_after_output_is_saved(self):
         output = self.directory / "saved.mkv"
         messages = []
+        percentages = []
         def log(message):
             if "100.0%" in message:
                 self.assertTrue(output.is_file())
                 self.assertGreater(output.stat().st_size, 0)
             messages.append(message)
+        def on_progress(percent):
+            if percent == 100.0:
+                self.assertTrue(output.is_file())
+            percentages.append(percent)
         self.engine.log = log
+        self.engine.on_progress = on_progress
         self.engine.convert(self.source, output)
         self.assertTrue(any("100.0%" in message for message in messages))
+        self.assertEqual(percentages[0], 0.0)
+        self.assertEqual(percentages[-1], 100.0)
         for overwrite in (False, True):
             with self.subTest(overwrite=overwrite):
                 messages.clear()
+                percentages.clear()
                 output.unlink(missing_ok=True)
                 real_open = Path.open
                 def fail_destination_open(path, *args, **kwargs):
@@ -207,6 +216,7 @@ class ConversionTests(unittest.TestCase):
                         self.engine.convert(self.source, output, Options(overwrite=overwrite))
                 self.assertTrue(save.called)
                 self.assertFalse(any("100.0%" in message for message in messages))
+                self.assertNotIn(100.0, percentages)
 
     def test_cli(self):
         output = self.directory / "cli.mkv"

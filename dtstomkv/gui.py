@@ -1,14 +1,70 @@
 """Tkinter front end. All widget access stays on the main thread."""
 import queue
 import threading
+import time
 import tkinter as tk
 from dataclasses import replace
 from pathlib import Path
-from tkinter import ttk, filedialog, messagebox, scrolledtext
+from tkinter import ttk, filedialog, font, messagebox, scrolledtext
 
 from .artwork import IMAGE_EXTENSIONS, LAYOUTS
 from .core import (Converter, Options, Cancelled, SUPPORTED_EXTS, audio_codec_name, audio_format,
                    default_output, detect_bit_depth)
+
+
+class ProgressBar(tk.Canvas):
+    """Draw the reported progress with a short, time-based easing animation."""
+    def __init__(self, parent):
+        background = ttk.Style(parent).lookup("TFrame", "background") or parent.cget("background")
+        dark = sum(parent.winfo_rgb(background)) < 3 * 32768
+        track, accent, foreground = ("#263449", "#2870cb", "#ffffff") if dark else (
+            "#e6ecf4", "#76b1fa", "#15263d")
+        super().__init__(parent, background=track, borderwidth=0, highlightthickness=0)
+        self.percent_font = font.nametofont("TkDefaultFont", root=parent).copy()
+        self.percent_font.configure(weight="bold")
+        height = max(self.winfo_pixels("19p"), self.percent_font.metrics("linespace") + self.winfo_pixels("6p"))
+        self.configure(height=height)
+        self.fill = self.create_rectangle(0, 0, 0, 0, fill=accent, width=0)
+        self.label = self.create_text(0, 0, text="0%", font=self.percent_font, fill=foreground)
+        self.animation = None
+        self.reset()
+        self.bind("<Configure>", self.redraw)
+
+    def reset(self, percent=0.0):
+        if self.animation is not None:
+            self.after_cancel(self.animation)
+            self.animation = None
+        self.value = self.target = percent
+        self.redraw()
+
+    def set_target(self, percent):
+        if percent == self.target:
+            return
+        if percent is None:
+            self.reset(None)
+            return
+        self.start_value = self.value or 0.0
+        self.target = percent
+        self.started_at = time.monotonic()
+        if self.animation is None:
+            self.animate()
+
+    def animate(self):
+        elapsed = (time.monotonic() - self.started_at) / 0.28
+        if elapsed >= 1:
+            self.value = self.target
+            self.animation = None
+        else:
+            fraction = 1 - (1 - elapsed) ** 2
+            self.value = self.start_value + (self.target - self.start_value) * fraction
+            self.animation = self.after(16, self.animate)
+        self.redraw()
+
+    def redraw(self, _event=None):
+        width, height = self.winfo_width(), self.winfo_height()
+        self.coords(self.fill, 0, 0, width * (self.value or 0.0) / 100, height)
+        self.coords(self.label, width / 2, height / 2)
+        self.itemconfigure(self.label, text="—" if self.value is None else f"{int(self.value)}%")
 
 
 class App:
@@ -20,8 +76,11 @@ class App:
         self.is_running = False
         self.closing = False
         self.events = queue.Queue()
+        root.columnconfigure(0, weight=1)
+        root.rowconfigure(0, weight=1)
+        root.rowconfigure(6, weight=3, minsize=48)
         self.nb = ttk.Notebook(root)
-        self.nb.pack(fill="both", expand=True, padx=5, pady=5)
+        self.nb.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
         self.tab_simple, self.tab_visual, self.tab_batch = [ttk.Frame(self.nb) for _ in range(3)]
         for tab, title in ((self.tab_simple, "Один файл"), (self.tab_visual, "Визуализация по CUE"),
                            (self.tab_batch, "Пакетная обработка")):
@@ -30,7 +89,7 @@ class App:
         self.build_visual()
         self.build_batch()
         settings = ttk.Frame(root)
-        settings.pack(fill="x", padx=5)
+        settings.grid(row=1, column=0, sticky="ew", padx=5)
         ttk.Label(settings, text="Битрейт AC3:").pack(side="left")
         self.bitrate = tk.StringVar(value="448k")
         ttk.Combobox(settings, textvariable=self.bitrate, values=["192k", "384k", "448k", "640k"],
@@ -43,17 +102,23 @@ class App:
         self.normalize_channels = tk.BooleanVar(value=True)
         self.copy_ac3 = tk.BooleanVar(value=True)
         ttk.Checkbutton(root, text="Копировать исходный AC3 без перекодирования; для остальных — выбранный кодек",
-                        variable=self.copy_ac3).pack(anchor="w")
+                        variable=self.copy_ac3).grid(row=2, column=0, sticky="w")
         ttk.Checkbutton(root, text="Назначать каналы до выбранного максимума, отсутствующие — тишина (моно и стерео сохраняются)",
-                        variable=self.normalize_channels).pack(anchor="w")
-        ttk.Checkbutton(root, text="Перезаписывать существующие выходные файлы", variable=self.overwrite).pack(anchor="w")
+                        variable=self.normalize_channels).grid(row=3, column=0, sticky="w")
+        ttk.Checkbutton(root, text="Перезаписывать существующие выходные файлы",
+                        variable=self.overwrite).grid(row=4, column=0, sticky="w")
+        self.progress = ProgressBar(root)
+        self.progress.grid(row=5, column=0, sticky="ew", pady=(8, 2))
         self.log = scrolledtext.ScrolledText(root, height=10)
-        self.log.pack(fill="both", expand=True, padx=5, pady=5)
+        self.log.grid(row=6, column=0, sticky="nsew", padx=5, pady=5)
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.root.after(100, self.pump)
 
     def converter(self):
-        return Converter(log=self.log_msg, stop_event=self.stop_event)
+        return Converter(log=self.log_msg, stop_event=self.stop_event, on_progress=self.report_progress)
+
+    def report_progress(self, percent):
+        self.events.put(("progress", percent))
 
     def options(self, prefix, **kwargs):
         video = getattr(self, prefix + "_video_mode", None)
@@ -148,7 +213,7 @@ class App:
             output.set("")
         setattr(self, prefix + "_last_source", source)
 
-    def start_task(self, factory):
+    def start_task(self, factory, *, reset_progress=True):
         if self.is_running:
             return
         try:
@@ -157,6 +222,8 @@ class App:
             messagebox.showerror("Ошибка", str(error))
             return
         self.clear_log()
+        if reset_progress:
+            self.progress.reset()
         self.stop_event.clear()
         self.is_running = True
         self.toggle_buttons("disable")
@@ -196,6 +263,8 @@ class App:
                         self.s_info.config(text=text)
                 elif kind == "info_error":
                     messagebox.showerror("Ошибка", value)
+                elif kind == "progress":
+                    self.progress.set_target(value)
                 else:
                     self.log.insert("end", value + "\n")
                     self.log.see("end")
@@ -285,7 +354,7 @@ class App:
     def probe_simple(self):
         p = self.s_in.get()
         if not p: return
-        self.start_task(lambda: lambda: self._probe_simple(p))
+        self.start_task(lambda: lambda: self._probe_simple(p), reset_progress=False)
 
     def _probe_simple(self, p):
         try:
@@ -451,7 +520,12 @@ class App:
         cues = {p.stem.casefold(): p for p in source.iterdir() if p.suffix.lower() == ".cue"}
 
         def work():
+            def report_file_progress(percent):
+                position = 100 * (i - 1) + (percent or 0)
+                self.report_progress(position / len(files))
+
             engine = self.converter()
+            engine.on_progress = report_file_progress
             errors = 0
             self.log_msg(f"Найдено файлов: {len(files)}")
             for i, path in enumerate(files, 1):
@@ -466,6 +540,8 @@ class App:
                 except Exception as error:
                     errors += 1
                     self.log_msg(f"Ошибка {path.name}: {error}")
+            if files:
+                self.report_progress(100.0)
             self.log_msg(f"Пакетная обработка завершена. Ошибок: {errors}")
         return work
 
