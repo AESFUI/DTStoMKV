@@ -2,14 +2,14 @@
 import threading
 from unittest.mock import patch
 
-from tests.qt_case import QtCase
+from tests.gui_case import GuiCase
 
 
 @patch("dtstomkv.gui.Converter")
-class AudioInfoTests(QtCase):
+class AudioInfoTests(GuiCase):
     def setUp(self):
         super().setUp()
-        self.window.simple.source.set_path("audio.dts")
+        self.window.assign("source", "audio.dts")
 
     def test_probed_and_automatic_depth(self, converter):
         for fields, expected in (({}, "24 bit (Auto)"),
@@ -19,11 +19,10 @@ class AudioInfoTests(QtCase):
             with self.subTest(fields=fields):
                 converter.return_value.probe.return_value = {"streams": [
                     dict(codec_type="audio", codec_name="dts", sample_rate="44100", channels=7, **fields)]}
-                self.window.probe()
+                self.window.click("probe")
                 self.finish_task()
                 text = f"AUDIO: dts | 44100 Hz | 7 ch | {expected}"
-                self.assertEqual(self.window.info.text(), text)
-                self.assertEqual(self.window.log.toPlainText(), text)
+                self.assertEqual(self.messages[-1], text)
 
     def test_probe_does_not_block_gui_and_ignores_stale_result(self, converter):
         entered, release = threading.Event(), threading.Event()
@@ -35,23 +34,21 @@ class AudioInfoTests(QtCase):
             return {"streams": [{"codec_type": "video", "codec_name": "h264"}]}
 
         converter.return_value.probe.side_effect = probe
-        self.window.probe()
+        self.window.click("probe")
         try:
             self.assertTrue(entered.wait(5))
-            self.assertFalse(self.window.start_button.isEnabled())
-            self.window.probe()
+            self.assertTrue(self.window.running)
+            self.window.click("probe")
             self.assertEqual(converter.call_count, 1)
-            self.window.simple.source.set_path("another.dts")
+            self.window.assign("source", "another.dts")
         finally:
             release.set()
             self.finish_task()
-        self.assertEqual(self.window.info.text(), "")
-        self.assertTrue(self.window.start_button.isEnabled())
+        self.assertEqual(self.messages, [])
+        self.view.enable.assert_any_call("start", True)
 
     def test_probe_error_is_displayed_on_gui_thread(self, converter):
         converter.return_value.probe.side_effect = RuntimeError("bad input")
-        with patch("dtstomkv.gui.QMessageBox.warning") as warning:
-            self.window.probe()
-            self.finish_task()
-            warning.assert_called_once_with(self.window, "Ошибка", "bad input")
-        self.assertEqual(self.window.info.text(), "")
+        self.window.click("probe")
+        self.finish_task()
+        self.assertEqual(self.errors, [("bad input", threading.current_thread())])

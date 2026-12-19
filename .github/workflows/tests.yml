@@ -15,15 +15,30 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install FFmpeg and fonts (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core xvfb libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core python3-tk xvfb
       - name: Install FFmpeg (Windows)
         if: runner.os == 'Windows'
         run: choco install ffmpeg --yes --no-progress
       - run: python -m pip install -e .
       - run: python -m unittest discover -s tests -v
-      - name: Open all GUI tabs (Linux)
+      - name: Test Tkinter and ttk (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a python tests/gui_smoke.py
-      - name: Open all GUI tabs (Windows)
+      - name: Test native Win32 (Windows)
         if: runner.os == 'Windows'
         run: python tests/gui_smoke.py
+      - name: Build Lite for the current OS
+        if: matrix.python == '3.13'
+        run: |
+          python -m pip install ".[build]"
+          python -m PyInstaller DTStoMKV-Lite.spec
+      - name: Preserve executable permissions on Linux
+        if: matrix.python == '3.13' && runner.os == 'Linux'
+        run: tar -C dist -czf dist/DTStoMKV-Lite-Linux.tar.gz DTStoMKV-Lite
+      - uses: actions/upload-artifact@v7
+        if: matrix.python == '3.13' && github.event_name == 'push'
+        with:
+          name: DTStoMKV-Lite-${{ runner.os }}
+          path: ${{ runner.os == 'Linux' && 'dist/DTStoMKV-Lite-Linux.tar.gz' || 'dist/DTStoMKV-Lite/' }}
+          if-no-files-found: error
+          retention-days: 14

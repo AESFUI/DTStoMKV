@@ -8,10 +8,14 @@ from unittest.mock import Mock
 from pathlib import Path
 
 from dtstomkv.core import Converter
-from tests.qt_case import QtCase
+from tests.gui_case import GuiCase
 
 
-class BatchTests(QtCase):
+class BatchTests(GuiCase):
+    def setUp(self):
+        super().setUp()
+        self.window.assign("mode", "batch")
+
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
     def test_mixed_dts_and_ac3_batch_copies_only_ac3(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -26,11 +30,11 @@ class BatchTests(QtCase):
                             "anullsrc=r=44100:cl=5.0(side)", "-t", "0.5",
                             "-c:a", codec, *extra, str(source / name)])
             app = self.window
-            app.batch.source.set_path(source)
-            app.batch.output.set_path(output)
-            app.defaults.bitrate.setCurrentText("192k")
-            task = app.batch.snapshot(app.defaults)
-            app.defaults.copy_ac3.setChecked(False)
+            app.assign("source", str(source))
+            app.assign("output", str(output))
+            app.assign("bitrate", "192k")
+            task = app.snapshot()
+            app.assign("copy_ac3", False)
             self.assertEqual(task.run(engine), (2, 0))
             dolby = engine.probe(output / "dolby.mkv")["streams"][0]
             dts = engine.probe(output / "surround.mkv")["streams"][0]
@@ -47,17 +51,17 @@ class BatchTests(QtCase):
             (folder / "first.wav").touch()
             (folder / "second.wav").touch()
             app = self.window
-            app.batch.source.set_path(folder)
-            app.batch.video.setCurrentText("Визуализация")
-            app.batch.artwork.setCurrentText("Обложка слева")
-            app.batch.image.set_path("Фон.png")
-            task = app.batch.snapshot(app.defaults)
-            app.defaults.normalize.setChecked(False)
-            app.defaults.copy_ac3.setChecked(False)
-            app.defaults.channels.setCurrentText("7.1")
-            app.batch.video.setCurrentText("Без видео")
-            app.batch.artwork.setCurrentText("Только цвет")
-            app.batch.image.edit.clear()
+            app.assign("source", directory)
+            app.assign("video", "visual")
+            app.assign("layout", "left")
+            app.assign("image", "Фон.png")
+            task = app.snapshot()
+            app.assign("normalize_channels", False)
+            app.assign("copy_ac3", False)
+            app.assign("max_channels", 8)
+            app.assign("video", "none")
+            app.assign("layout", "color")
+            app.assign("image", "")
             percentages = []
             engine = Mock(on_progress=percentages.append, stop_event=threading.Event())
             def convert(*args):
@@ -86,10 +90,10 @@ class BatchTests(QtCase):
             shutil.copyfile(folder / "album.wav", folder / "without-cue.wav")
             (folder / "album.CUE").write_text('TRACK 01 AUDIO\nTITLE "Track"\nINDEX 01 00:00:00\n')
             app = self.window
-            app.batch.source.set_path(folder)
-            app.batch.codec.setCurrentText("FLAC")
-            task = app.batch.snapshot(app.defaults)
-            app.batch.codec.setCurrentText("AC3")
+            app.assign("source", directory)
+            app.assign("codec", "flac")
+            task = app.snapshot()
+            app.assign("codec", "ac3")
             failures = []
             def run():
                 try:

@@ -1,83 +1,107 @@
-"""Run against a native display or under xvfb-run."""
-from PySide6.QtCore import Qt
-from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+"""Exercise real controls, selections and the event loop on each platform."""
+import sys
+import tempfile
+from pathlib import Path
 
-from dtstomkv import __version__
-from dtstomkv.gui import App
+from dtstomkv.core import Converter
+from dtstomkv.gui import CHOICES, TITLE
+
+if sys.platform == "win32":
+    from dtstomkv.win32_gui import Window, w, WM_COMMAND, CB_SETCURSEL, EM_GETFIRSTVISIBLELINE, EM_SETSEL
+else:
+    from dtstomkv.tk_gui import Window
 
 
-qt = QApplication([])
-qt.setStyle("Fusion")
-window = App()
-window.show()
-qt.processEvents()
-assert __version__ in window.windowTitle()
-assert window.tabs.count() == 3
-for i, form in enumerate(window.forms):
-    window.tabs.setCurrentIndex(i)
-    qt.processEvents()
-    assert form.isVisible()
-    assert form.options(window.defaults).codec == "lpcm"
-    assert form.video.currentData() == ("visual" if i == 1 else "none")
-    form.video.setCurrentText("Визуализация")
-    assert form.visual.isVisible()
-    assert not form.image.isEnabled()
-    form.artwork.setCurrentText("Изображение на фоне")
-    assert form.image.isEnabled()
-    form.image.set_path("Альбом.jpg")
-    options = form.options(window.defaults)
-    assert (options.layout, options.image) == ("background", "Альбом.jpg")
-    assert options.normalize_channels and options.copy_ac3 and options.max_channels == 6
-    form.video.setCurrentText("Копировать видео")
-    assert not form.visual.isVisible() and not form.options(window.defaults).image
-    form.artwork.setCurrentText("Только цвет")
-    form.video.setCurrentText("Визуализация")
-    assert not form.options(window.defaults).image
+def check_win32(window):
+    assert "tkinter" not in sys.modules
+    assert w.text(window.hwnd) == TITLE
+    log = window.handles["log"]
+    w.send(log, 0x115, 6, 0)  # WM_VSCROLL, SB_TOP
+    assert not window.controller.values["follow"]
+    w.send(log, EM_SETSEL, 2, 12)
+    window.append("Строка во время чтения")
+    assert window.selection() == (2, 12)
+    assert w.send(log, EM_GETFIRSTVISIBLELINE, 0, 0) == 0
+    w.send(log, EM_SETSEL, 12, 12)
+    w.send(log, 0x115, 7, 0)  # SB_BOTTOM
+    assert window.controller.values["follow"]
+    assert w.send(log, EM_GETFIRSTVISIBLELINE, 0, 0) > 0
+    assert w.send(window.handles["progress"], 0x408, 0, 0) == 500  # PBM_GETPOS
+    w.set_text(window.handles["source"], "Альбом.wav")
+    assert w.text(window.handles["output"]) == "Альбом.mkv"
+    mode = window.handles["mode"]
+    ident = next(k for k, v in window.keys.items() if v == "mode")
+    w.send(mode, CB_SETCURSEL, 2, 0)
+    w.send(window.hwnd, WM_COMMAND, ident | (1 << 16), mode)
+    assert window.controller.batch
 
-window.defaults.channels.setCurrentText("7.1")
-window.defaults.normalize.click()
-window.defaults.copy_ac3.click()
-for form in window.forms:
-    options = form.options(window.defaults)
-    assert options.max_channels == 8 and not options.normalize_channels and not options.copy_ac3
 
-window.dark.click()
-bar = window.progress
-values = []
-bar.valueChanged.connect(values.append)
-for phase in ("Цвета треков", "Генерация MKV"):
-    bar.report(phase, 0)
-    bar.report(phase, 100)
-assert bar.value() == 0
-QTest.qWait(1000)
-assert values.count(bar.maximum()) == 2 and 0 in values
-assert any(0 < v < bar.maximum() for v in values)
-assert bar.text() == "100%"
-bar.clear_progress()
-assert bar.text() == "0%"
+def check_tk(window):
+    assert window.root.title() == TITLE
+    window.root.update()
+    assert window.fields["progress"]["value"] == 500
+    log = window.log
+    log.event_generate("<ButtonPress-1>", x=10, y=10)
+    log.event_generate("<ButtonRelease-1>", x=10, y=10)
+    log.yview_moveto(0)
+    log.tag_add("sel", "1.0", "1.2")
+    window.append("Строка во время чтения")
+    assert not window.controller.values["follow"]
+    assert log.index("@0,0") == "1.0" and log.tag_ranges("sel")
+    window.resume(None)
+    assert window.controller.values["follow"] and log.yview()[1] == 1
+    window.variables["source"].set("Альбом.wav")
+    assert window.variables["output"].get() == "Альбом.mkv"
+    window.variables["mode"].set(CHOICES["mode"]["batch"])
+    assert window.controller.batch
 
-log = window.log
-scroll = log.verticalScrollBar()
-for i in range(100):
-    log.write_line(str(i))
-qt.processEvents()
-assert scroll.value() == scroll.maximum() > 0
-QTest.mouseClick(log.viewport(), Qt.MouseButton.LeftButton)
-assert not window.follow.isChecked()
-position = scroll.value()
-log.write_line("new line")
-assert scroll.value() == position
-scroll.setValue(0)
-log.write_line("still reading")
-assert scroll.value() == 0
-QTest.keyClick(log, Qt.Key.Key_End, Qt.KeyboardModifier.ControlModifier)
-qt.processEvents()
-assert window.follow.isChecked()
-log.write_line("following again")
-assert scroll.value() == scroll.maximum()
-log.selectAll()
-selection = log.textCursor().selectedText()
-log.write_line("keep selection")
-assert log.textCursor().selectedText() == selection
-window.close()
+
+def main():
+    window = Window()
+    assert "PySide6" not in sys.modules
+    model = window.controller
+    for mode in CHOICES["mode"]:
+        model.assign("mode", mode)
+        model.assign("source", "test.wav")
+        if mode == "visual":
+            model.assign("cue", "test.cue")
+        model.assign("video", "visual")
+        model.assign("layout", "left")
+        model.assign("image", "Фон.png")
+        assert model.snapshot().options.image == "Фон.png"
+        model.assign("video", "copy")
+        assert not model.snapshot().options.image
+        model.assign("video", "none")
+    model.assign("mode", "simple")
+    model.show_progress(50)
+    for number in range(120):
+        window.append(f"Строка {number}")
+    if sys.platform == "win32":
+        check_win32(window)
+    else:
+        check_tk(window)
+    model.assign("mode", "simple")
+    assert model.values["source"] == "Альбом.wav"
+    errors = []
+    window.error = errors.append
+    pump = model.pump
+
+    def tick():
+        pump()
+        if not model.running:
+            model.close()
+
+    model.pump = tick
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "Звук.wav"
+        engine = Converter(log=lambda _: None)
+        engine.run([engine.ffmpeg, "-v", "error", "-f", "lavfi", "-i", "sine=duration=0.4", str(source)])
+        model.assign("source", str(source))
+        model.click("start")
+        window.run()
+        assert not errors, errors
+        assert source.with_suffix(".mkv").is_file()
+
+
+if __name__ == "__main__":
+    main()

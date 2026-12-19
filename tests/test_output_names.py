@@ -1,4 +1,4 @@
-"""Automatic file names in CLI, Qt forms, and batch jobs."""
+"""Automatic file names in CLI, Lite forms, and batch jobs."""
 import shutil
 import subprocess
 import sys
@@ -9,7 +9,7 @@ from pathlib import Path
 from dtstomkv.core import Converter, Options, default_output
 from dtstomkv.jobs import Job
 from dtstomkv.runtime import process_options
-from tests.qt_case import QtCase
+from tests.gui_case import GuiCase
 
 
 class OutputNameTests(unittest.TestCase):
@@ -18,16 +18,17 @@ class OutputNameTests(unittest.TestCase):
         self.assertEqual(default_output(Path("input/Музыка.mkv"), "output"), Path("output/Музыка.mkv"))
 
 
-class GuiNameTests(QtCase):
+class GuiNameTests(GuiCase):
     def test_gui_follows_input_and_preserves_chosen_directory(self):
-        for form in (self.window.simple, self.window.visual):
-            form.source.set_path("first/Альбом.dts")
-            self.assertEqual(Path(form.output.text()), Path("first/Альбом.mkv"))
-            form.source.set_path("second/Other.flac")
-            self.assertEqual(Path(form.output.text()), Path("second/Other.mkv"))
-            form.output.set_path("chosen/Other.mkv")
-            form.source.set_path("third/Next.wav")
-            self.assertEqual(Path(form.output.text()), Path("chosen/Next.mkv"))
+        for mode in ("simple", "visual"):
+            self.window.assign("mode", mode)
+            self.window.assign("source", "first/Альбом.dts")
+            self.assertEqual(Path(self.window.values["output"]), Path("first/Альбом.mkv"))
+            self.window.assign("source", "second/Other.flac")
+            self.assertEqual(Path(self.window.values["output"]), Path("second/Other.mkv"))
+            self.window.assign("output", "chosen/Other.mkv")
+            self.window.assign("source", "third/Next.wav")
+            self.assertEqual(Path(self.window.values["output"]), Path("chosen/Next.mkv"))
 
 
 class BatchNameTests(unittest.TestCase):

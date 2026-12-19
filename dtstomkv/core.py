@@ -1,4 +1,4 @@
-"""Conversion engine shared by the GUI and CLI; independent of Qt."""
+"""Conversion engine shared by the GUI and CLI."""
 import colorsys
 import json
 import os
