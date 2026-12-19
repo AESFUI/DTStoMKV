@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 from tkinter import ttk, filedialog, font, messagebox, scrolledtext
 
+from . import __version__
 from .artwork import IMAGE_EXTENSIONS, LAYOUTS
 from .core import (Converter, Options, Cancelled, SUPPORTED_EXTS, audio_codec_name, audio_format,
                    default_output, detect_bit_depth)
@@ -70,7 +71,7 @@ class ProgressBar(tk.Canvas):
 class App:
     def __init__(self, root):
         self.root = root
-        root.title("Audio → MKV — Linux / Windows")
+        root.title(f"DTStoMKV {__version__} — Audio → MKV")
         root.geometry("980x850")
         self.stop_event = threading.Event()
         self.is_running = False

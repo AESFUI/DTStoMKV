@@ -2,11 +2,13 @@
 import tkinter as tk
 from pathlib import Path
 
+from dtstomkv import __version__
 from dtstomkv.gui import App
 
 root = tk.Tk()
 root.withdraw()
 app = App(root)
+assert __version__ in root.title()
 root.update()
 assert len(app.nb.tabs()) == 3
 bar = app.progress

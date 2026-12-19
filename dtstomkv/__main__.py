@@ -4,6 +4,7 @@ import sys
 import threading
 from pathlib import Path
 
+from . import __version__
 from .artwork import LAYOUTS
 from .core import Cancelled, Converter, Options, default_output
 from .runtime import configure_cli_output
@@ -12,6 +13,7 @@ from .runtime import configure_cli_output
 def main(argv=None):
     configure_cli_output()
     parser = argparse.ArgumentParser(description="Audio → MKV (Linux / Windows)")
+    parser.add_argument("--version", "-V", action="version", version=f"DTStoMKV {__version__}")
     commands = parser.add_subparsers(dest="command")
     commands.add_parser("gui", help="Открыть графический интерфейс")
     convert = commands.add_parser("convert", help="Конвертировать один файл")
