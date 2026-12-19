@@ -6,11 +6,33 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from PIL import Image
+
 from dtstomkv.core import Cancelled, Converter
 from tests.gui_case import GuiCase
 
 
 class ConversionWindowTests(GuiCase):
+    def test_single_file_image_without_cue(self):
+        model = self.window
+        model.assign("source", "Музыка.wav")
+        self.assertIn("pick_image", {key for row in model.rows() for key, _ in row})
+        self.view.browse.return_value = ""
+        model.click("pick_image")
+        self.assertEqual(model.snapshot().options.video, "none")
+        self.view.browse.return_value = "Обложка.jpg"
+        model.click("pick_image")
+        options = model.snapshot().options
+        self.assertEqual((options.video, options.layout, options.image, options.cue),
+                         ("visual", "left", "Обложка.jpg", ""))
+        model.assign("layout", "background")
+        model.assign("video", "copy")
+        self.assertFalse(model.snapshot().options.image)
+        model.click("pick_image")
+        self.assertEqual(model.snapshot().options.layout, "background")
+        model.assign("layout", "color")
+        self.assertFalse(model.snapshot().options.image)
+
     def test_cue_and_audio_settings(self):
         form = self.window
         form.assign("mode", "visual")
@@ -61,12 +83,15 @@ class ConversionWindowTests(GuiCase):
             engine = Converter(log=lambda message: None)
             engine.run([engine.ffmpeg, "-v", "error", "-f", "lavfi", "-i", "sine=duration=1", str(source)])
             self.window.assign("source", str(source))
-            self.window.assign("video", "visual")
+            image = Path(directory) / "Картинка.png"
+            Image.new("RGB", (80, 80), "red").save(image)
+            self.window.assign("image", str(image))
             self.window.assign("resolution", "640x360")
             self.window.click("start")
             self.finish_task()
             self.assertEqual(self.errors, [])
             self.assertTrue(source.with_suffix(".mkv").is_file())
+            self.assertIn(f"Обложка слева: {image}", self.messages)
             phases = [value for key, value in self.states if key == "status"]
             self.assertLess(phases.index("Цвета треков"), phases.index("Генерация MKV"))
             self.assertEqual(self.states.count(("percent", "100%")), 2)

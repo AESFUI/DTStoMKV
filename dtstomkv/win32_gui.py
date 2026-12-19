@@ -5,6 +5,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 from . import winapi as w
+from .artwork import IMAGE_EXTENSIONS
 from .gui import BUTTONS, CHECKS, CHOICES, LABELS, TITLE, Controller
 
 WM_COMMAND, WM_TIMER, WM_CLOSE, WM_SIZE = 0x111, 0x113, 0x10, 5
@@ -165,6 +166,9 @@ class Window:
             path = Path(buf.value)
             if path.is_dir():
                 self.controller.assign("mode", "batch")
+            elif self.controller.values["mode"] == "simple" and path.suffix.lower() in IMAGE_EXTENSIONS:
+                self.controller.assign("image", str(path))
+                return
             elif self.controller.batch:
                 self.controller.assign("mode", "simple")
             self.controller.assign("source", str(path))

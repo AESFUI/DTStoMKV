@@ -67,6 +67,8 @@ class Controller:
         else:
             label = "use_cue" if v["mode"] == "simple" else "cue_label"
             yield (label, 119), ("cue", -1), ("pick_cue", 86)
+        if v["mode"] == "simple" or (v["video"] == "visual" and v["layout"] != "color"):
+            yield ("image_label", 119), ("image", -1), ("pick_image", 86)
         if v["video"] == "visual":
             if not self.batch:
                 row = [("album_label", 119), ("album", -1)]
@@ -74,8 +76,6 @@ class Controller:
                     row.extend([("title_label", 45), ("title", -1)])
                 yield row
             yield ("layout_label", 119), ("layout", -1), ("resolution_label", 100), ("resolution", 135)
-            if v["layout"] != "color":
-                yield ("image_label", 119), ("image", -1), ("pick_image", 86)
         yield (("codec_label", 119), ("codec", -1), ("depth_label", 118), ("bit_depth", -1),
                ("rate_label", 90), ("sample_rate", -1))
         yield ("copy_ac3", -1), ("bitrate_label", 100), ("bitrate", 90), ("channels_label", 110), ("max_channels", 90)
@@ -91,6 +91,8 @@ class Controller:
         self.view.set("start", "Запустить пакет" if self.batch else "Создать MKV")
         for key in ("pick_cue", "cue"):
             self.view.enable(key, self.values["use_cue"])
+        using_image = self.values["video"] == "visual" and self.values["layout"] != "color"
+        self.view.enable("image", using_image or not self.values["image"].strip())
         self.view.enable("bit_depth", self.values["codec"] == "lpcm")
         self.view.enable("max_channels", self.values["normalize_channels"])
         self.view.enable("start", not self.running)
@@ -99,6 +101,12 @@ class Controller:
         self.view.layout()
 
     def change(self, name, value):
+        # Browsing for the same file again also reactivates a previously disabled cover.
+        if name == "image" and self.values["mode"] == "simple" and value.strip():
+            if self.values["layout"] == "color":
+                self.assign("layout", "left")
+            if self.values["video"] != "visual":
+                self.assign("video", "visual")
         old = self.values[name]
         if old == value:
             return

@@ -60,6 +60,14 @@ def main():
     window = Window()
     assert "PySide6" not in sys.modules
     model = window.controller
+    if hasattr(window, "handles"):
+        w.set_text(window.handles["image"], "Обложка.jpg")
+    else:
+        window.variables["image"].set("Обложка.jpg")
+    assert model.values["video"] == "visual" and model.values["layout"] == "left"
+    model.assign("image", "")
+    model.assign("layout", "color")
+    model.assign("video", "none")
     for mode in CHOICES["mode"]:
         model.assign("mode", mode)
         model.assign("source", "test.wav")
