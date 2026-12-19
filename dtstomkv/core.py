@@ -1,4 +1,4 @@
-"""Conversion engine shared by the GUI and CLI; never imports Tkinter."""
+"""Conversion engine shared by the GUI and CLI; independent of Qt."""
 import colorsys
 import json
 import os

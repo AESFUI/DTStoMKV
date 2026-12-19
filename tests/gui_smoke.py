@@ -1,78 +1,83 @@
-"""Run under a display (or xvfb-run); asserts construction of all three tabs."""
-import tkinter as tk
-from pathlib import Path
+"""Run against a native display or under xvfb-run."""
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from dtstomkv import __version__
 from dtstomkv.gui import App
 
-root = tk.Tk()
-root.withdraw()
-app = App(root)
-assert __version__ in root.title()
-root.update()
-assert len(app.nb.tabs()) == 3
-bar = app.progress
-assert bar.grid_info()["sticky"] == "ew"
-assert bar.winfo_reqheight() > bar.percent_font.metrics("linespace")
-assert bar.itemcget(bar.label, "text") == "0%"
-app.report_progress(100.0)
-app.pump()
-assert bar.animation is not None
-assert bar.value < 100.0
-finished = tk.BooleanVar(master=root)
-root.after(400, finished.set, True)
-root.wait_variable(finished)
-assert bar.itemcget(bar.label, "text") == "100%"
-assert bar.coords(bar.label) == [bar.winfo_width() / 2, bar.winfo_height() / 2]
-bar.reset()
-assert bar.itemcget(bar.label, "text") == "0%"
-for prefix in ("s", "v", "b"):
-    assert app.options(prefix).codec == "lpcm"
-    assert app.options(prefix, video="visual").layout == "color"
-    getattr(app, prefix + "_layout").set("Изображение на фоне")
-    getattr(app, prefix + "_image").set("Альбом.jpg")
-    visual = app.options(prefix, video="visual")
-    assert (visual.layout, visual.image) == ("background", "Альбом.jpg")
-    assert not app.options(prefix, video="copy").image
-    getattr(app, prefix + "_layout").set("Только цвет")
-    assert not app.options(prefix, video="visual").image
-    assert not hasattr(app, prefix + "_video_profile")
-    assert app.options(prefix).normalize_channels is True
-    assert app.options(prefix).copy_ac3 is True
-    app.copy_ac3.set(False)
-    assert app.options(prefix).copy_ac3 is False
-    app.copy_ac3.set(True)
-    assert app.options(prefix).max_channels == 6
-    app.max_channels.set("7.1")
-    assert app.options(prefix).max_channels == 8
-    app.max_channels.set("5.1")
-    app.normalize_channels.set(False)
-    assert app.options(prefix).normalize_channels is False
-    app.normalize_channels.set(True)
-for prefix in ("s", "v"):
-    getattr(app, prefix + "_in").set(str(Path("music") / "Альбом.dts"))
-    assert Path(getattr(app, prefix + "_out").get()) == Path("music/Альбом.mkv")
-root.deiconify()
-root.update()
+
+qt = QApplication([])
+qt.setStyle("Fusion")
+window = App()
+window.show()
+qt.processEvents()
+assert __version__ in window.windowTitle()
+assert window.tabs.count() == 3
+for i, form in enumerate(window.forms):
+    window.tabs.setCurrentIndex(i)
+    qt.processEvents()
+    assert form.isVisible()
+    assert form.options(window.defaults).codec == "lpcm"
+    assert form.video.currentData() == ("visual" if i == 1 else "none")
+    form.video.setCurrentText("Визуализация")
+    assert form.visual.isVisible()
+    assert not form.image.isEnabled()
+    form.artwork.setCurrentText("Изображение на фоне")
+    assert form.image.isEnabled()
+    form.image.set_path("Альбом.jpg")
+    options = form.options(window.defaults)
+    assert (options.layout, options.image) == ("background", "Альбом.jpg")
+    assert options.normalize_channels and options.copy_ac3 and options.max_channels == 6
+    form.video.setCurrentText("Копировать видео")
+    assert not form.visual.isVisible() and not form.options(window.defaults).image
+    form.artwork.setCurrentText("Только цвет")
+    form.video.setCurrentText("Визуализация")
+    assert not form.options(window.defaults).image
+
+window.defaults.channels.setCurrentText("7.1")
+window.defaults.normalize.click()
+window.defaults.copy_ac3.click()
+for form in window.forms:
+    options = form.options(window.defaults)
+    assert options.max_channels == 8 and not options.normalize_channels and not options.copy_ac3
+
+window.dark.click()
+bar = window.progress
+values = []
+bar.valueChanged.connect(values.append)
+for phase in ("Цвета треков", "Генерация MKV"):
+    bar.report(phase, 0)
+    bar.report(phase, 100)
+assert bar.value() == 0
+QTest.qWait(1000)
+assert values.count(bar.maximum()) == 2 and 0 in values
+assert any(0 < v < bar.maximum() for v in values)
+assert bar.text() == "100%"
+bar.clear_progress()
+assert bar.text() == "0%"
+
+log = window.log
+scroll = log.verticalScrollBar()
 for i in range(100):
-    app.log_msg(str(i))
-app.pump()
-root.update_idletasks()
-assert app.log.yview()[1] == 1.0
-app.log.event_generate("<ButtonPress-1>", x=10, y=10)
-app.log.event_generate("<ButtonRelease-1>", x=10, y=10)
-top = app.log.index("@0,0")
-app.log_msg("new line")
-app.pump()
-assert app.log.index("@0,0") == top
-app.log.yview_moveto(0)
-app.log_msg("still reading")
-app.pump()
-assert app.log.index("@0,0") == "1.0"
-app.log.event_generate("<MouseWheel>", delta=-12000)
-root.update()
-assert app.follow_log
-app.log_msg("following again")
-app.pump()
-assert app.log.yview()[1] == 1.0
-app.on_close()
+    log.write_line(str(i))
+qt.processEvents()
+assert scroll.value() == scroll.maximum() > 0
+QTest.mouseClick(log.viewport(), Qt.MouseButton.LeftButton)
+assert not window.follow.isChecked()
+position = scroll.value()
+log.write_line("new line")
+assert scroll.value() == position
+scroll.setValue(0)
+log.write_line("still reading")
+assert scroll.value() == 0
+QTest.keyClick(log, Qt.Key.Key_End, Qt.KeyboardModifier.ControlModifier)
+qt.processEvents()
+assert window.follow.isChecked()
+log.write_line("following again")
+assert scroll.value() == scroll.maximum()
+log.selectAll()
+selection = log.textCursor().selectedText()
+log.write_line("keep selection")
+assert log.textCursor().selectedText() == selection
+window.close()
