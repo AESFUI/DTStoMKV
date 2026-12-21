@@ -409,9 +409,10 @@ class Converter:
             enable = f"gte(t,{start})*lt(t,{end})"
             title = f"{track['num']:02d}. {track['title']}" if len(tracks) > 1 else track["title"]
             title, size = fit_text(title, work / "font.ttf", max(1, round(36 * scale)), available)
-            (work / f"track{i}.txt").write_text(title, encoding="utf-8")
+            # FFmpeg drawtext can treat Windows CRLF as two separate line breaks.
+            (work / f"track{i}.txt").write_text(title, encoding="utf-8", newline="\n")
             filters.append(f"drawtext=fontfile=font.ttf:textfile=track{i}.txt:expansion=none:"
-                           f"fontcolor=white:fontsize={size}:text_align={align}:line_spacing={max(1, round(8 * scale))}:"
+                           f"fontcolor=white:fontsize={size}:text_align={align}:line_spacing={max(1, round(size * 0.1))}:"
                            f"x={x}:y=h*{track_y}-text_h/2:enable='{enable}'")
             if options.cue:
                 timer = playback_timer(end - track["start"], track["start"])

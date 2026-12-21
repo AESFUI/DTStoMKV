@@ -75,7 +75,8 @@ class ArtworkTests(unittest.TestCase):
         engine = Converter(log=self.messages.append)
         engine.run([engine.ffmpeg, "-v", "error", "-f", "lavfi", "-i", "sine=d=2", str(self.source)])
         cue = self.folder / "album.cue"
-        cue.write_text('TRACK 01 AUDIO\nINDEX 01 00:00:00\nTRACK 02 AUDIO\nINDEX 01 00:01:00\n')
+        cue.write_text('TRACK 01 AUDIO\nTITLE "Джингл Welte — механическое фортепиано"\n'
+                       'INDEX 01 00:00:00\nTRACK 02 AUDIO\nINDEX 01 00:01:00\n', encoding="utf-8")
         Image.new("RGB", (120, 120), "red").save(self.folder / "cover.png")
         for layout in ("left", "background"):
             with self.subTest(layout=layout):
@@ -90,6 +91,12 @@ class ArtworkTests(unittest.TestCase):
                 self.assertGreater(frames[0, 10, 10, 1], 40)
                 self.assertGreater(frames[-1, 10, 10, 2], 40)
                 if layout == "left":
+                    # The two lines should have a small gap, not an empty third line.
+                    title = frames[0, 118:200, 300:]
+                    rows = np.flatnonzero(np.any(np.all(title > 180, axis=-1), axis=1))
+                    gap = np.diff(rows).max() - 1
+                    self.assertGreaterEqual(gap, 2)
+                    self.assertLessEqual(gap, 12)
                     self.assertTrue(np.all(frames[:, 180, 150, 0] > 220))
                     self.assertTrue(np.all(frames[:, 10, 10, 0] < 10))
                     self.assertFalse(np.any(np.all(frames[:, :, :290] > 200, axis=-1)))
