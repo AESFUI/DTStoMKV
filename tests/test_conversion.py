@@ -67,6 +67,36 @@ class ConversionTests(unittest.TestCase):
                 self.assertEqual(chapters[0]["tags"]["title"], "Первый: 50% ; # = '")
                 self.assertEqual(float(chapters[1]["start_time"]), 0.8)
 
+    def test_lpcm_is_limited_to_48k_by_default(self):
+        source = self.directory / "hi-res.flac"
+        self.ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=0.4:sample_rate=96000",
+                    "-ac", "6", "-channel_layout", "5.1", "-c:a", "flac",
+                    "-sample_fmt", "s32", "-bits_per_raw_sample", "24", str(source))
+        default = self.directory / "limited.mkv"
+        self.engine.convert(source, default)
+        audio = self.engine.probe(default)["streams"][0]
+        self.assertEqual((audio["codec_name"], audio["sample_rate"], audio["channels"],
+                          audio["bits_per_sample"]), ("pcm_s24le", "48000", 6, 24))
+
+        explicit = self.directory / "explicit-limited.mkv"
+        self.engine.convert(source, explicit, Options(sample_rate="96000"))
+        self.assertEqual(self.engine.probe(explicit)["streams"][0]["sample_rate"], "48000")
+
+        original = self.directory / "original-rate.mkv"
+        self.engine.convert(source, original, Options(convert_48k=False))
+        self.assertEqual(self.engine.probe(original)["streams"][0]["sample_rate"], "96000")
+
+        lossless = self.directory / "flac.mkv"
+        self.engine.convert(source, lossless, Options(codec="flac"))
+        audio = self.engine.probe(lossless)["streams"][0]
+        self.assertEqual((audio["codec_name"], audio["sample_rate"]), ("flac", "96000"))
+
+        cli = self.directory / "cli-original.mkv"
+        result = subprocess.run([sys.executable, "-m", "dtstomkv", "convert", str(source), str(cli),
+                                 "--no-convert-48k"], capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.engine.probe(cli)["streams"][0]["sample_rate"], "96000")
+
     def test_channel_normalization_and_preservation(self):
         for layout, channels in (("7.1", 8), ("6.1", 7), ("5.1", 6),
                                  ("5.0", 5), ("4.0", 4), ("stereo", 2), ("mono", 1)):

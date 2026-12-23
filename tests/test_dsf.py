@@ -61,9 +61,14 @@ class DsfTests(unittest.TestCase):
             engine.convert(source, output)
             audio = engine.probe(output)["streams"][0]
             self.assertEqual((audio["codec_name"], audio["channels"], audio["sample_rate"]),
-                             ("pcm_s24le", 6, "88200"))
+                             ("pcm_s24le", 6, "48000"))
             self.assertIn("Исходный звук: DSD · 1 bit · 2.8224 MHz · 5.1", messages)
-            self.assert_channel_tones(engine, output, frequencies, 88200)
+            self.assert_channel_tones(engine, output, frequencies, 48000)
+            original = work / "original-rate.mkv"
+            engine.convert(source, original, Options(convert_48k=False))
+            audio = engine.probe(original)["streams"][0]
+            self.assertEqual(audio["sample_rate"], "88200")
+            self.assert_channel_tones(engine, original, frequencies, 88200)
 
     def test_dsd128_50_with_cue_visualization_and_explicit_rate(self):
         try:

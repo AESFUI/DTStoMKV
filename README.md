@@ -13,7 +13,8 @@ Windows использует системные элементы Win32 чере�
 
 Возможности:
 
-- LPCM 16/24/32 bit, FLAC, AC3 и TrueHD; выбор частоты, назначение каналов в 5.1/7.1.
+- LPCM 16/24/32 bit, FLAC, AC3 и TrueHD; выбор частоты, назначение каналов в 5.1/7.1;
+  LPCM по умолчанию ограничивается частотой 48 кГц.
 - Исходный AC3 по умолчанию копируется в MKV без перекодирования во всех режимах.
 - Конвертация без видео, копирование первой видеодорожки или цветная визуализация
   H.264 (libx264).
@@ -99,6 +100,7 @@ python -m dtstomkv convert album.wav album.mkv --video visual --cue album.cue --
 python -m dtstomkv convert album.wav album.mkv --video visual --cue album.cue --layout left
 python -m dtstomkv convert input.dts output.mkv --video visual --layout background --image "Концерт.jpg"
 python -m dtstomkv convert input.wav output.mkv --codec flac --flac-level 8
+python -m dtstomkv convert input.flac output.mkv --no-convert-48k
 python -m dtstomkv convert input.wav output.mkv --codec ac3 --bitrate 640k --sample-rate 48000 --no-copy-ac3
 python -m dtstomkv convert input.wav output.mkv --codec truehd --sample-rate 48000
 python -m dtstomkv convert --help
@@ -106,10 +108,14 @@ python -m dtstomkv convert --help
 
 DSF принимается во всех режимах GUI и в CLI. FFmpeg декодирует DSD
 для записи звука в выбранном выходном кодеке. При настройках `Auto` для DSF
-выход LPCM составляет 24 бита и 88,2 кГц, FLAC использует 88,2 кГц,
-AC3 и TrueHD — 48 кГц. Частоту можно выбрать вручную. Все шесть каналов исходного 5.1
+выход LPCM составляет 24 бита и 48 кГц, FLAC использует 88,2 кГц,
+AC3 и TrueHD — 48 кГц. Для LPCM частоты выше 48 кГц по умолчанию понижаются:
+в GUI включён флажок «Конвертировать в 48 кГц», в CLI — `--convert-48k`.
+Частота 44,1 кГц сохраняется. Снимите флажок или укажите `--no-convert-48k`,
+чтобы сохранить исходную или выбранную частоту выше 48 кГц.
+Частоту можно выбрать вручную. Все шесть каналов исходного 5.1
 сохраняются. Для остальных раскладок действуют обычные настройки нормализации каналов.
-На визуализации, например, будет `DSD -> LPCM · 24 bit · 88.2 kHz · 5.1`.
+На визуализации, например, будет `DSD -> LPCM · 24 bit · 48 kHz · 5.1`.
 
 Исходный Dolby Digital (AC3), в том числе внутри WAV, по умолчанию переносится
 без перекодирования: сохраняются битрейт, частота и раскладка каналов, включая 5.0.
@@ -237,7 +243,11 @@ FFmpeg и ffprobe ищутся через PATH. Произвольные пут�
 с `-strict experimental`; приложение ограничивает его шестью каналами и частотами
 44.1/48 кГц. Если исходная или назначенная раскладка превышает шесть каналов,
 эти кодеки отклоняются: для сохранения 7.1 выберите LPCM или FLAC.
-Автоматического понижения частоты нет.
+Флажок «Конвертировать в 48 кГц» / `--convert-48k` включён по умолчанию и действует
+только на LPCM: частоты выше 48 кГц понижаются до 48 кГц, а 44,1 кГц сохраняется.
+Он также ограничивает явно выбранную частоту выше 48 кГц; для её сохранения
+снимите флажок или укажите `--no-convert-48k`. FLAC, AC3 и TrueHD этот флажок
+не затрагивает: для AC3 и TrueHD частоту выше 48 кГц нужно выбрать вручную.
 `Auto` сохраняет определённую FFprobe битность; если она неизвестна, для DTS,
 MLP, TrueHD и FLAC выбираются 24 bit, для остальных — 16 bit.
 Это выбор формата PCM, а не восстановление информации, отсутствующей в источнике.
@@ -253,7 +263,7 @@ MKV, у которых рядом есть одноимённый исходни
 ## Список DTS-файлов с каналами не 5.1
 
 ```bash
-python find_non_51_dts.py /path/to/music /path/to/non-5.1.txt
+python util/find_non_51_dts.py /path/to/music /path/to/non-5.1.txt
 ```
 
 Утилита проверяет все `.dts` (регистр расширения не важен) во входной папке
@@ -282,6 +292,7 @@ python find_non_51_dts.py /path/to/music /path/to/non-5.1.txt
 | `dtstomkv/jobs.py` | Задания конвертации, проверка имён, обработка папки и сведения о потоках |
 | `dtstomkv/__main__.py` | CLI и запуск GUI |
 | `DTStoMKV_gui.py` | Совместимый старый способ запуска |
+| `util/` | Вспомогательные сценарии: список DTS не 5.1 и извлечение TACET D154 в 48/96 кГц |
 
 Удалены ранние реализации `make_demo.py`, `make_demo_gui.py`, `make_demo_gui2.py`
 и обёртки `make_demo_ac3.py`, `make_demo_flac.py`, `make_demo_truehd.py`.

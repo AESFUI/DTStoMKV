@@ -281,6 +281,7 @@ class Options:
     copy_ac3: bool = True
     layout: str = "color"
     image: str = ""
+    convert_48k: bool = True
 
 
 class Converter:
@@ -468,6 +469,8 @@ class Converter:
             rate = 48000 if options.codec in ("ac3", "truehd") else 88200
         else:
             rate = source_rate
+        if not copy_audio and options.codec == "lpcm" and options.convert_48k and rate > 48000:
+            rate = 48000
         if rate <= 0:
             raise ValueError("Частота должна быть положительной")
         channels = int(audio.get("channels", 2))

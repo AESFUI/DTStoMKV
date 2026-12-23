@@ -22,8 +22,8 @@ CHOICES = {
     "max_channels": {6: "5.1", 8: "7.1"},
 }
 CHECKS = {"use_cue": "Главы CUE", "copy_ac3": "Копировать исходный AC3",
-          "normalize_channels": "Назначать каналы", "overwrite": "Перезаписывать файлы",
-          "follow": "Автопрокрутка"}
+          "convert_48k": "Конвертировать в 48 кГц", "normalize_channels": "Назначать каналы",
+          "overwrite": "Перезаписывать файлы", "follow": "Автопрокрутка"}
 PATHS = ("source", "output", "cue", "image")
 BUTTONS = {**{"pick_" + k: "Обзор…" for k in PATHS}, "probe": "Сведения",
            "start": "Создать MKV", "stop": "Остановить"}
@@ -37,8 +37,8 @@ LABELS = {"mode_label": "Режим", "video_label": "Видео", "source_label
 FORM = dict(source="", output="", cue="", use_cue=False, album="", title="Full Album",
             video="none", resolution="1280x720", layout="color", image="",
             codec="lpcm", bit_depth="Auto", sample_rate="Auto")
-DEFAULTS = dict(mode="simple", copy_ac3=True, normalize_channels=True, overwrite=False,
-                max_channels=6, bitrate="448k", follow=True)
+DEFAULTS = dict(mode="simple", copy_ac3=True, convert_48k=True, normalize_channels=True,
+                overwrite=False, max_channels=6, bitrate="448k", follow=True)
 
 
 class Controller:
@@ -79,7 +79,7 @@ class Controller:
         yield (("codec_label", 119), ("codec", -1), ("depth_label", 118), ("bit_depth", -1),
                ("rate_label", 90), ("sample_rate", -1))
         yield ("copy_ac3", -1), ("bitrate_label", 100), ("bitrate", 90), ("channels_label", 110), ("max_channels", 90)
-        yield ("normalize_channels", -1), ("overwrite", -1), ("follow", 150)
+        yield ("convert_48k", 205), ("normalize_channels", -1), ("overwrite", -1), ("follow", 130)
         yield ("status", -1), ("probe", 100), ("stop", 120), ("start", 152)
         yield ("progress", -1), ("percent", 54)
         yield (("log_label", -1),)
@@ -94,6 +94,7 @@ class Controller:
         using_image = self.values["video"] == "visual" and self.values["layout"] != "color"
         self.view.enable("image", using_image or not self.values["image"].strip())
         self.view.enable("bit_depth", self.values["codec"] == "lpcm")
+        self.view.enable("convert_48k", self.values["codec"] == "lpcm")
         self.view.enable("max_channels", self.values["normalize_channels"])
         self.view.enable("start", not self.running)
         self.view.enable("probe", not self.running and not self.batch)
@@ -154,7 +155,8 @@ class Controller:
                           resolution=v["resolution"].strip() if v["video"] == "visual" else "1280x720",
                           image=v["image"].strip() if layout != "color" else "", layout=layout,
                           bitrate=v["bitrate"], max_channels=v["max_channels"], overwrite=v["overwrite"],
-                          copy_ac3=v["copy_ac3"], normalize_channels=v["normalize_channels"])
+                          copy_ac3=v["copy_ac3"], convert_48k=v["convert_48k"],
+                          normalize_channels=v["normalize_channels"])
         return Job(Path(source).expanduser(), Path(output).expanduser(), options, self.batch)
 
     def click(self, key):

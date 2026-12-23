@@ -26,6 +26,9 @@ def main(argv=None):
                               "для остальных источников используется --codec")
     convert.add_argument("--bit-depth", choices=("Auto", "16", "24", "32"), default="Auto")
     convert.add_argument("--sample-rate", default="Auto")
+    convert.add_argument("--convert-48k", action=argparse.BooleanOptionalAction, default=True,
+                         help="Понижать частоту выходного LPCM выше 48 кГц до 48 кГц (включено по умолчанию); "
+                              "--no-convert-48k сохраняет частоту выше 48 кГц")
     convert.add_argument("--normalize-channels", "--downmix-5-1", dest="normalize_channels",
                          action=argparse.BooleanOptionalAction, default=True,
                          help="Назначать каналы в 5.1/7.1, заполняя отсутствующие тишиной (включено по умолчанию; "

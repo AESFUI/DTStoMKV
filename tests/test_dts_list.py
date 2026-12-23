@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from find_non_51_dts import is_5_1, main
+from util.find_non_51_dts import is_5_1, main
 from dtstomkv.runtime import process_options
 
 
@@ -27,8 +27,8 @@ class LayoutTests(unittest.TestCase):
                 import json
                 return Mock(stdout=json.dumps({"streams": [streams[command[-1]]]}))
             output = folder / "list.txt"
-            with patch("find_non_51_dts.executable", return_value="ffprobe"), \
-                 patch("find_non_51_dts.subprocess.run", side_effect=probe), \
+            with patch("util.find_non_51_dts.executable", return_value="ffprobe"), \
+                 patch("util.find_non_51_dts.subprocess.run", side_effect=probe), \
                  contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(main([str(folder), str(output)]), 0)
             self.assertEqual(output.read_text(encoding="utf-8"),

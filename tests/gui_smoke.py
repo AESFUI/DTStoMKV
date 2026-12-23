@@ -7,7 +7,8 @@ from dtstomkv.core import Converter
 from dtstomkv.gui import CHOICES, TITLE
 
 if sys.platform == "win32":
-    from dtstomkv.win32_gui import Window, w, WM_COMMAND, CB_SETCURSEL, EM_GETFIRSTVISIBLELINE, EM_SETSEL
+    from dtstomkv.win32_gui import (Window, w, WM_COMMAND, BM_GETCHECK, CB_SETCURSEL,
+                                    EM_GETFIRSTVISIBLELINE, EM_SETSEL)
 else:
     from dtstomkv.tk_gui import Window
 
@@ -60,9 +61,12 @@ def main():
     window = Window()
     assert "PySide6" not in sys.modules
     model = window.controller
+    assert model.values["convert_48k"] is True
     if hasattr(window, "handles"):
+        assert w.send(window.handles["convert_48k"], BM_GETCHECK, 0, 0) == 1
         w.set_text(window.handles["image"], "Обложка.jpg")
     else:
+        assert window.variables["convert_48k"].get() is True
         window.variables["image"].set("Обложка.jpg")
     assert model.values["video"] == "visual" and model.values["layout"] == "left"
     model.assign("image", "")

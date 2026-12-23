@@ -33,6 +33,21 @@ class ConversionWindowTests(GuiCase):
         model.assign("layout", "color")
         self.assertFalse(model.snapshot().options.image)
 
+    def test_48k_check_applies_only_to_lpcm(self):
+        form = self.window
+        form.assign("source", "a.wav")
+        self.assertTrue(form.values["convert_48k"])
+        form.refresh()
+        self.view.enable.assert_any_call("convert_48k", True)
+        self.assertTrue(form.snapshot().options.convert_48k)
+        form.assign("codec", "flac")
+        self.view.enable.assert_any_call("convert_48k", False)
+        form.assign("codec", "lpcm")
+        form.assign("convert_48k", False)
+        self.assertFalse(form.snapshot().options.convert_48k)
+        form.assign("convert_48k", True)
+        self.assertTrue(form.snapshot().options.convert_48k)
+
     def test_cue_and_audio_settings(self):
         form = self.window
         form.assign("mode", "visual")
