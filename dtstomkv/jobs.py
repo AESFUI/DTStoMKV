@@ -8,11 +8,13 @@ from .core import (Cancelled, Options, SUPPORTED_EXTS, audio_codec_name, audio_f
 
 def stream_info(data):
     lines = []
+    video_number = 0
     for stream in data.get("streams", []):
         kind = stream.get("codec_type")
         codec = stream.get("codec_name", "")
         if kind == "video":
-            lines.append(f"VIDEO: {codec} | {stream.get('width')}x{stream.get('height')}")
+            video_number += 1
+            lines.append(f"VIDEO {video_number}: {codec} | {stream.get('width')}x{stream.get('height')}")
         elif kind == "audio":
             if audio_codec_name(codec) == "DSD":
                 lines.append("AUDIO: " + audio_format(codec, int(stream["sample_rate"]),

@@ -63,6 +63,54 @@ class VideoEncodingTests(unittest.TestCase):
         for mode in ("none", "copy"):
             self.engine.convert(self.source, self.folder / f"{mode}.mkv", Options(video=mode))
 
+    def test_selected_video_track_as_visualization_background(self):
+        import numpy as np
+        from unittest.mock import patch
+        source = self.folder / "multi.mkv"
+        self.engine.run([self.engine.ffmpeg, "-v", "error", "-y",
+                         "-f", "lavfi", "-i", "color=c=red:s=80x60:r=10:d=0.3",
+                         "-f", "lavfi", "-i", "color=c=blue:s=80x60:r=10:d=0.3",
+                         "-i", str(self.source), "-map", "2:a", "-map", "0:v", "-map", "1:v",
+                         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", str(source)])
+        for track, expected in ((1, 0), (2, 2)):
+            with self.subTest(track=track):
+                output = self.folder / f"background-{track}.mkv"
+                options = Options(video="visual", layout="video", video_track=track,
+                                  resolution="160x120", fps=5, crf=0)
+                with patch("dtstomkv.core.sound_color", return_value="0x000000"):
+                    self.engine.convert(source, output, options)
+                data = self.engine.probe(output)
+                video = next(s for s in data["streams"] if s["codec_type"] == "video")
+                self.assertEqual((video["codec_name"], video["width"], video["height"]), ("h264", 160, 120))
+                self.assertAlmostEqual(float(data["format"]["duration"]), 0.8, delta=0.1)
+                raw = output.with_suffix(".rgb")
+                self.engine.run([self.engine.ffmpeg, "-v", "error", "-i", str(output),
+                                 "-f", "rawvideo", "-pix_fmt", "rgb24", str(raw)])
+                frames = np.frombuffer(raw.read_bytes(), np.uint8).reshape(-1, 120, 160, 3)
+                self.assertGreaterEqual(len(frames), 4)
+                # The short clip loops to fill the whole audio and keeps the selected hue.
+                corner = frames[-1, 5, 5]
+                other = 2 if expected == 0 else 0
+                self.assertGreater(int(corner[expected]), 40)
+                self.assertLess(int(corner[other]), 30)
+                self.assertGreater(int(frames[-1].max()), 150)
+        with self.assertRaisesRegex(ValueError, "Видеодорожка 3"):
+            self.engine.convert(source, self.folder / "missing.mkv",
+                                Options(video="visual", layout="video", video_track=3,
+                                        resolution="160x120"))
+        with self.assertRaisesRegex(ValueError, "нет видеодорожки"):
+            self.engine.convert(self.source, self.folder / "no-video.mkv",
+                                Options(video="visual", layout="video", resolution="160x120"))
+        cli_output = self.folder / "cli-background.mkv"
+        result = subprocess.run([sys.executable, "-m", "dtstomkv", "convert", str(source), str(cli_output),
+                                 "--video", "visual", "--layout", "video", "--video-track", "2",
+                                 "--resolution", "160x120", "--fps", "5"],
+                                capture_output=True, **process_options())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        videos = [s for s in self.engine.probe(cli_output)["streams"] if s["codec_type"] == "video"]
+        self.assertEqual(len(videos), 1)
+        self.assertEqual(videos[0]["width"], 160)
+
     def test_cli_uses_h264(self):
         output = self.folder / "cli.mkv"
         result = subprocess.run([sys.executable, "-m", "dtstomkv", "convert", str(self.source), str(output),

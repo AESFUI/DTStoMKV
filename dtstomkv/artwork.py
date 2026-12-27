@@ -2,7 +2,8 @@
 from pathlib import Path
 
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
-LAYOUTS = {"color": "Только цвет", "left": "Обложка слева", "background": "Изображение на фоне"}
+LAYOUTS = {"color": "Только цвет", "left": "Обложка слева", "background": "Изображение на фоне",
+           "video": "Видео на фоне"}
 
 
 def image_candidates(source):
@@ -17,7 +18,7 @@ def prepare_artwork(source, layout, image, size, work, log):
     """Return the effective layout, falling back only for automatic discovery."""
     if layout not in LAYOUTS:
         raise ValueError("Неизвестный режим оформления")
-    if layout == "color":
+    if layout in ("color", "video"):
         return layout
 
     from PIL import Image, ImageOps

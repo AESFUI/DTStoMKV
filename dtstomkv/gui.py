@@ -18,6 +18,7 @@ CHOICES = {
     "bit_depth": {s: s for s in ("Auto", "16", "24", "32")},
     "sample_rate": {s: s for s in ("Auto", "44100", "48000", "88200", "96000")},
     "layout": LAYOUTS,
+    "video_track": {n: str(n) for n in range(1, 17)},
     "bitrate": {s: s for s in ("192k", "384k", "448k", "640k")},
     "max_channels": {6: "5.1", 8: "7.1"},
 }
@@ -30,12 +31,13 @@ BUTTONS = {**{"pick_" + k: "Обзор…" for k in PATHS}, "probe": "Сведе
 LABELS = {"mode_label": "Режим", "video_label": "Видео", "source_label": "Исходный файл",
           "output_label": "Выходной MKV", "cue_label": "Файл CUE", "album_label": "Альбом",
           "title_label": "Трек", "layout_label": "Оформление", "image_label": "Изображение",
+          "video_track_label": "Видеотрек",
           "resolution_label": "Разрешение", "codec_label": "Аудиокодек", "depth_label": "Битность LPCM",
           "rate_label": "Частота, Гц", "bitrate_label": "Битрейт AC3", "channels_label": "Макс. каналов",
           "batch_hint": "Одноимённые CUE добавляются автоматически. Пустая папка вывода — рядом с исходниками.",
           "status": "Готов к работе", "percent": "0%", "log_label": "Журнал"}
 FORM = dict(source="", output="", cue="", use_cue=False, album="", title="Full Album",
-            video="none", resolution="1280x720", layout="color", image="",
+            video="none", resolution="1280x720", layout="color", image="", video_track=1,
             codec="lpcm", bit_depth="Auto", sample_rate="Auto")
 DEFAULTS = dict(mode="simple", copy_ac3=True, convert_48k=True, normalize_channels=True,
                 overwrite=False, max_channels=6, bitrate="448k", follow=True)
@@ -67,7 +69,7 @@ class Controller:
         else:
             label = "use_cue" if v["mode"] == "simple" else "cue_label"
             yield (label, 119), ("cue", -1), ("pick_cue", 86)
-        if v["mode"] == "simple" or (v["video"] == "visual" and v["layout"] != "color"):
+        if v["mode"] == "simple" or (v["video"] == "visual" and v["layout"] in ("left", "background")):
             yield ("image_label", 119), ("image", -1), ("pick_image", 86)
         if v["video"] == "visual":
             if not self.batch:
@@ -76,6 +78,8 @@ class Controller:
                     row.extend([("title_label", 45), ("title", -1)])
                 yield row
             yield ("layout_label", 119), ("layout", -1), ("resolution_label", 100), ("resolution", 135)
+        if v["video"] == "copy" or (v["video"] == "visual" and v["layout"] == "video"):
+            yield ("video_track_label", 119), ("video_track", 90)
         yield (("codec_label", 119), ("codec", -1), ("depth_label", 118), ("bit_depth", -1),
                ("rate_label", 90), ("sample_rate", -1))
         yield ("copy_ac3", -1), ("bitrate_label", 100), ("bitrate", 90), ("channels_label", 110), ("max_channels", 90)
@@ -91,8 +95,9 @@ class Controller:
         self.view.set("start", "Запустить пакет" if self.batch else "Создать MKV")
         for key in ("pick_cue", "cue"):
             self.view.enable(key, self.values["use_cue"])
-        using_image = self.values["video"] == "visual" and self.values["layout"] != "color"
-        self.view.enable("image", using_image or not self.values["image"].strip())
+        using_image = self.values["video"] == "visual" and self.values["layout"] in ("left", "background")
+        video_background = self.values["video"] == "visual" and self.values["layout"] == "video"
+        self.view.enable("image", using_image or (not video_background and not self.values["image"].strip()))
         self.view.enable("bit_depth", self.values["codec"] == "lpcm")
         self.view.enable("convert_48k", self.values["codec"] == "lpcm")
         self.view.enable("max_channels", self.values["normalize_channels"])
@@ -104,7 +109,7 @@ class Controller:
     def change(self, name, value):
         # Browsing for the same file again also reactivates a previously disabled cover.
         if name == "image" and self.values["mode"] == "simple" and value.strip():
-            if self.values["layout"] == "color":
+            if self.values["layout"] in ("color", "video"):
                 self.assign("layout", "left")
             if self.values["video"] != "visual":
                 self.assign("video", "visual")
@@ -153,7 +158,8 @@ class Controller:
         options = Options(video=v["video"], codec=v["codec"], cue=cue, title=v["title"], album=v["album"],
                           sample_rate=v["sample_rate"], bit_depth=v["bit_depth"] if v["codec"] == "lpcm" else "Auto",
                           resolution=v["resolution"].strip() if v["video"] == "visual" else "1280x720",
-                          image=v["image"].strip() if layout != "color" else "", layout=layout,
+                          image=v["image"].strip() if layout in ("left", "background") else "", layout=layout,
+                          video_track=v["video_track"],
                           bitrate=v["bitrate"], max_channels=v["max_channels"], overwrite=v["overwrite"],
                           copy_ac3=v["copy_ac3"], convert_48k=v["convert_48k"],
                           normalize_channels=v["normalize_channels"])

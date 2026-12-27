@@ -205,11 +205,14 @@ class VisualIntegrationTests(unittest.TestCase):
             work = Path(directory)
             (work / "visual.txt").write_text("null", encoding="utf-8")
             supports_file_filters = engine.video_filter(work)[0] == "-/filter:v"
-            for version, option in (("9.0.2", "-/filter:v"), ("6.1", "-filter:v")):
+            for version, option, complex_option in (("9.0.2", "-/filter:v", "-/filter_complex"),
+                                                    ("6.1", "-filter:v", "-filter_complex")):
                 engine._file_filters = None
                 with patch.object(engine, "run", return_value=f"ffmpeg version {version}"):
                     arguments = engine.video_filter(work)
+                    complex_arguments = engine.filter_complex(work)
                 self.assertEqual(arguments[0], option)
+                self.assertEqual(complex_arguments[0], complex_option)
                 # Older FFmpeg installations can only execute the inline form.
                 if option == "-filter:v" or supports_file_filters:
                     engine.run([engine.ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=s=32x32",

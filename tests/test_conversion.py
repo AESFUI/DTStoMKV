@@ -150,6 +150,34 @@ class ConversionTests(unittest.TestCase):
                                     "-map", "0:v:0", "-f", "hash", "-"], capture=True)
         self.assertEqual(video_hash(source), video_hash(output))
 
+    def test_copy_selected_video_track(self):
+        source = self.directory / "multi video.mkv"
+        self.ffmpeg("-f", "lavfi", "-i", "color=c=red:s=160x120:r=10:d=1.6",
+                    "-f", "lavfi", "-i", "color=c=blue:s=160x120:r=10:d=1.6",
+                    "-i", str(self.source), "-map", "2:a", "-map", "0:v", "-map", "1:v",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "pcm_s24le", str(source))
+        output = self.directory / "second-track.mkv"
+        self.engine.convert(source, output, Options(video="copy", video_track=2))
+        streams = self.engine.probe(output)["streams"]
+        self.assertEqual([stream["codec_type"] for stream in streams].count("video"), 1)
+        def video_hash(path, spec):
+            return self.engine.run([self.engine.ffmpeg, "-v", "error", "-i", str(path),
+                                    "-map", spec, "-f", "hash", "-"], capture=True)
+        self.assertEqual(video_hash(source, "0:v:1"), video_hash(output, "0:v:0"))
+        with self.assertRaisesRegex(ValueError, "Видеодорожка 3"):
+            self.engine.convert(source, self.directory / "missing.mkv",
+                                Options(video="copy", video_track=3))
+        cli_output = self.directory / "cli-track.mkv"
+        result = subprocess.run([sys.executable, "-m", "dtstomkv", "convert", str(source),
+                                 str(cli_output), "--video", "copy", "--video-track", "2"],
+                                capture_output=True, **process_options())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(video_hash(source, "0:v:1"), video_hash(cli_output, "0:v:0"))
+        invalid = subprocess.run([sys.executable, "-m", "dtstomkv", "convert", str(source),
+                                  str(self.directory / "bad.mkv"), "--video-track", "0"],
+                                 capture_output=True, **process_options())
+        self.assertNotEqual(invalid.returncode, 0)
+
     def test_visualization_special_characters_and_chapters(self):
         try:
             font_path()

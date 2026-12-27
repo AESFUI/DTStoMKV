@@ -12,7 +12,7 @@ import wave
 from dataclasses import dataclass
 from pathlib import Path
 
-from .artwork import prepare_artwork
+from .artwork import LAYOUTS, prepare_artwork
 from .cue import parse_cue, write_chapters
 from .runtime import executable, font_path, process_options
 
@@ -281,6 +281,7 @@ class Options:
     copy_ac3: bool = True
     layout: str = "color"
     image: str = ""
+    video_track: int = 1
     convert_48k: bool = True
 
 
@@ -332,16 +333,24 @@ class Converter:
         return json.loads(self.run([self.ffprobe, "-v", "error", "-of", "json",
                                     "-show_streams", "-show_format", str(path)], capture=True))
 
-    def video_filter(self, work):
+    def file_filters_supported(self):
         if self._file_filters is None:
             version = self.run([self.ffmpeg, "-version"], capture=True)
             match = re.search(r"ffmpeg version (?:n)?(\d+)\.", version)
             # File-valued options were introduced in FFmpeg 7. Unknown builds
             # can always accept the filtergraph directly (no shell involved).
             self._file_filters = bool(match and int(match[1]) >= 7)
-        if self._file_filters:
+        return self._file_filters
+
+    def video_filter(self, work):
+        if self.file_filters_supported():
             return ["-/filter:v", "visual.txt"]
         return ["-filter:v", (work / "visual.txt").read_text(encoding="utf-8")]
+
+    def filter_complex(self, work):
+        if self.file_filters_supported():
+            return ["-/filter_complex", "visual.txt"]
+        return ["-filter_complex", (work / "visual.txt").read_text(encoding="utf-8")]
 
     def visual_encoding(self, options):
         if self._video_encoders is None:
@@ -370,8 +379,13 @@ class Converter:
     def visualization(self, source, tracks, duration, options, work, format_label=""):
         shutil.copyfile(font_path(self.font), work / "font.ttf")
         width, height = map(int, options.resolution.split("x"))
-        layout = prepare_artwork(source, options.layout, options.image, (width, height), work, self.log)
-        side = layout == "left"
+        if options.layout == "video":
+            layout = "video"
+            side = False
+            self.log(f"Видео на фоне: дорожка {options.video_track}")
+        else:
+            layout = prepare_artwork(source, options.layout, options.image, (width, height), work, self.log)
+            side = layout == "left"
         x = "w*0.47" if side else "(w-text_w)/2"
         align = "L" if side else "C"
         album_y, track_y, cue_y, timer_y, format_y = (
@@ -382,7 +396,7 @@ class Converter:
         album, album_size = fit_text(options.album or source.stem, work / "font.ttf",
                                      max(1, round(48 * scale)), available, lines=1)
         (work / "album.txt").write_text(album, encoding="utf-8")
-        filters = []
+        boxes, texts = [], []
         self.log("Вычисление цветов треков")
         if self.on_progress is not None:
             self.on_progress(0.0)
@@ -393,16 +407,11 @@ class Converter:
             color = sound_color(features)
             start = 0 if i == 0 else track["start"]
             enable = f"gte(t,{start})*lt(t,{end})"
-            filters.append(f"drawbox=color={color}:t=fill:enable='{enable}'")
+            boxes.append(f"drawbox=color={color}:t=fill:enable='{enable}'")
             if self.on_progress is not None:
                 self.on_progress(100.0 * (i + 1) / len(tracks))
-        if layout != "color":
-            # The generated color stream sets the duration and FPS, including after the still image ends.
-            position = "x=W*0.235-w/2:y=(H-h)/2" if side else "x=0:y=0"
-            filters = [",".join(filters) + "[base];movie=artwork.png,format=yuva420p[art];"
-                       f"[base][art]overlay={position}:repeatlast=1"]
-        filters.append("drawtext=fontfile=font.ttf:textfile=album.txt:expansion=none:"
-                       f"fontcolor=white:fontsize={album_size}:x={x}:y=h*{album_y}")
+        texts.append("drawtext=fontfile=font.ttf:textfile=album.txt:expansion=none:"
+                     f"fontcolor=white:fontsize={album_size}:x={x}:y=h*{album_y}")
         timer_style = f"expansion=normal:fontcolor=white:fontsize={max(1, round(30 * scale))}:x={x}"
         for i, track in enumerate(tracks):
             start = 0 if i == 0 else track["start"]
@@ -412,21 +421,37 @@ class Converter:
             title, size = fit_text(title, work / "font.ttf", max(1, round(36 * scale)), available)
             # FFmpeg drawtext can treat Windows CRLF as two separate line breaks.
             (work / f"track{i}.txt").write_text(title, encoding="utf-8", newline="\n")
-            filters.append(f"drawtext=fontfile=font.ttf:textfile=track{i}.txt:expansion=none:"
-                           f"fontcolor=white:fontsize={size}:text_align={align}:line_spacing={max(1, round(size * 0.1))}:"
-                           f"x={x}:y=h*{track_y}-text_h/2:enable='{enable}'")
+            texts.append(f"drawtext=fontfile=font.ttf:textfile=track{i}.txt:expansion=none:"
+                         f"fontcolor=white:fontsize={size}:text_align={align}:line_spacing={max(1, round(size * 0.1))}:"
+                         f"x={x}:y=h*{track_y}-text_h/2:enable='{enable}'")
             if options.cue:
                 timer = playback_timer(end - track["start"], track["start"])
                 (work / f"timer{i}.txt").write_text(timer, encoding="utf-8")
-                filters.append(f"drawtext=fontfile=font.ttf:textfile=timer{i}.txt:{timer_style}:"
-                               f"y=h*{cue_y}:enable='{enable}'")
+                texts.append(f"drawtext=fontfile=font.ttf:textfile=timer{i}.txt:{timer_style}:"
+                             f"y=h*{cue_y}:enable='{enable}'")
         (work / "timer.txt").write_text(playback_timer(duration), encoding="utf-8")
-        filters.append(f"drawtext=fontfile=font.ttf:textfile=timer.txt:{timer_style}:y=h*{timer_y}")
+        texts.append(f"drawtext=fontfile=font.ttf:textfile=timer.txt:{timer_style}:y=h*{timer_y}")
         label, label_size = fit_text(format_label, work / "font.ttf", max(1, round(24 * scale)), available, lines=1)
         (work / "format.txt").write_text(label, encoding="utf-8")
-        filters.append("drawtext=fontfile=font.ttf:textfile=format.txt:expansion=none:"
-                       f"fontcolor=white:fontsize={label_size}:x={x}:y=h*{format_y}")
-        (work / "visual.txt").write_text(",".join(filters), encoding="utf-8")
+        texts.append("drawtext=fontfile=font.ttf:textfile=format.txt:expansion=none:"
+                     f"fontcolor=white:fontsize={label_size}:x={x}:y=h*{format_y}")
+        if layout == "color":
+            graph = ",".join(boxes + texts)
+        elif layout == "video":
+            # The generated color stream sets duration and FPS; the second
+            # copy of the source is looped and trimmed to the audio duration.
+            graph = ("[1:v]" + ",".join(boxes) + "[base];"
+                     f"[2:v:{options.video_track - 1}]"
+                     f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+                     f"crop={width}:{height},fps={options.fps},setsar=1,"
+                     "format=yuva420p,colorchannelmixer=aa=0.47,"
+                     f"trim=duration={duration},setpts=PTS-STARTPTS[bg];"
+                     "[base][bg]overlay=shortest=1[comp];[comp]" + ",".join(texts) + "[v]")
+        else:
+            position = "x=W*0.235-w/2:y=(H-h)/2" if side else "x=0:y=0"
+            graph = (",".join(boxes) + "[base];movie=artwork.png,format=yuva420p[art];"
+                     f"[base][art]overlay={position}:repeatlast=1," + ",".join(texts))
+        (work / "visual.txt").write_text(graph, encoding="utf-8")
 
     def convert(self, source, destination, options=None):
         options = options or Options()
@@ -441,6 +466,10 @@ class Converter:
             raise FileExistsError(f"Файл уже существует: {destination}")
         if options.video not in ("none", "copy", "visual"):
             raise ValueError("Неизвестный режим видео")
+        if isinstance(options.video_track, bool) or not isinstance(options.video_track, int) or options.video_track < 1:
+            raise ValueError("Номер видеодорожки должен быть положительным целым числом")
+        if options.layout not in LAYOUTS:
+            raise ValueError("Неизвестный режим оформления")
         if options.codec not in ("lpcm", "flac", "ac3", "truehd"):
             raise ValueError("Неизвестный аудиокодек")
         if options.bit_depth not in ("Auto", "16", "24", "32"):
@@ -457,6 +486,18 @@ class Converter:
         audio = next((s for s in data.get("streams", []) if s.get("codec_type") == "audio"), None)
         if audio is None:
             raise ValueError("Нет аудиопотоков")
+        video_streams = [s for s in data.get("streams", []) if s.get("codec_type") == "video"]
+        if options.video_track > len(video_streams):
+            if options.video == "copy" and not video_streams and options.video_track == 1:
+                pass  # Preserve the existing audio-only behavior when copying from a file without video.
+            elif options.video == "visual" and options.layout == "video":
+                if not video_streams:
+                    raise ValueError("В исходном файле нет видеодорожки для фона")
+                raise ValueError(f"Видеодорожка {options.video_track} не найдена: в файле видео "
+                                 f"{len(video_streams)}")
+            elif options.video == "copy":
+                raise ValueError(f"Видеодорожка {options.video_track} не найдена: в файле видео "
+                                 f"{len(video_streams)}")
         source_codec = audio.get("codec_name", "unknown")
         copy_audio = options.copy_ac3 and source_codec == "ac3"
         depth = detect_bit_depth(audio) if options.bit_depth == "Auto" else int(options.bit_depth)
@@ -518,6 +559,9 @@ class Converter:
                 command += ["-f", "lavfi", "-i",
                             f"color=c=black:s={options.resolution}:r={options.fps}:d={duration}"]
                 metadata_index = 2
+                if options.layout == "video":
+                    command += ["-stream_loop", "-1", "-i", str(source)]
+                    metadata_index = 3
             if tracks:
                 write_chapters(work / "chapters.txt", tracks, duration)
                 command += ["-f", "ffmetadata", "-i", "chapters.txt"]
@@ -527,10 +571,17 @@ class Converter:
             else:
                 command += ["-map_chapters", "0"]
             if options.video == "copy":
-                command += ["-map", "0:v:0?", "-c:v", "copy"]
+                if video_streams:
+                    command += ["-map", f"0:v:{options.video_track - 1}", "-c:v", "copy"]
+                else:
+                    command += ["-map", "0:v:0?", "-c:v", "copy"]
             elif options.video == "visual":
-                command += ["-map", "1:v:0", *self.video_filter(work), *video_arguments,
-                            "-pix_fmt", "yuv420p"]
+                if options.layout == "video":
+                    command += ["-map", "[v]", *self.filter_complex(work), *video_arguments,
+                                "-pix_fmt", "yuv420p"]
+                else:
+                    command += ["-map", "1:v:0", *self.video_filter(work), *video_arguments,
+                                "-pix_fmt", "yuv420p"]
             command += ["-c:a", codec]
             if not copy_audio:
                 command += ["-ar", str(rate), "-ac", str(channels)]

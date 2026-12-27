@@ -40,9 +40,11 @@ def main(argv=None):
     convert.add_argument("--title", default="Full Album")
     convert.add_argument("--layout", choices=LAYOUTS,
                          help="Оформление визуализации: color — только цвет, left — обложка слева, "
-                              "background — изображение на фоне")
+                              "background — изображение на фоне, video — видеодорожка на фоне")
     convert.add_argument("--image", default="", help="JPG, PNG или WebP. Без --layout выбирается left. "
                          "Если путь пуст, в режимах left и background действует автопоиск")
+    convert.add_argument("--video-track", type=int, default=1,
+                         help="Номер видеодорожки исходного файла (с 1) для копирования или фона визуализации")
     convert.add_argument("--resolution", default="1280x720")
     convert.add_argument("--bitrate", default="448k")
     convert.add_argument("--fps", type=int, default=10)
@@ -58,10 +60,14 @@ def main(argv=None):
         from .gui import main as gui_main
         gui_main()
         return 0
-    if args.image and args.layout == "color":
-        parser.error("--image несовместим с --layout color")
+    if args.video_track < 1:
+        parser.error("--video-track должен быть положительным числом")
+    if args.image and args.layout in ("color", "video"):
+        parser.error(f"--image несовместим с --layout {args.layout}")
     if (args.image or args.layout in ("left", "background")) and args.video != "visual":
         parser.error("Для изображения укажите --video visual")
+    if args.layout == "video" and args.video != "visual":
+        parser.error("Для видеодорожки на фоне укажите --video visual")
     if not args.layout:
         args.layout = "left" if args.image else "color"
     stop = threading.Event()

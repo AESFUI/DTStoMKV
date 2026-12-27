@@ -33,6 +33,30 @@ class ConversionWindowTests(GuiCase):
         model.assign("layout", "color")
         self.assertFalse(model.snapshot().options.image)
 
+    def test_video_track_selection_and_video_background(self):
+        model = self.window
+        model.assign("source", "a.mkv")
+        self.assertNotIn("video_track", {key for row in model.rows() for key, _ in row})
+        model.assign("video", "copy")
+        self.assertIn("video_track", {key for row in model.rows() for key, _ in row})
+        model.assign("video_track", 2)
+        options = model.snapshot().options
+        self.assertEqual((options.video, options.video_track), ("copy", 2))
+        model.assign("video", "visual")
+        model.assign("layout", "video")
+        self.assertIn("video_track", {key for row in model.rows() for key, _ in row})
+        options = model.snapshot().options
+        self.assertEqual((options.layout, options.image, options.video_track), ("video", "", 2))
+        model.assign("image", "Фон.jpg")
+        options = model.snapshot().options
+        self.assertEqual((options.video, options.layout, options.image), ("visual", "left", "Фон.jpg"))
+        model.assign("mode", "visual")
+        model.assign("cue", "a.cue")
+        model.assign("layout", "video")
+        keys = {key for row in model.rows() for key, _ in row}
+        self.assertNotIn("image", keys)
+        self.assertIn("video_track", keys)
+
     def test_48k_check_applies_only_to_lpcm(self):
         form = self.window
         form.assign("source", "a.wav")

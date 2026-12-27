@@ -9,8 +9,8 @@ class Window:
     def __init__(self):
         self.root = tk.Tk()
         self.root.title(TITLE)
-        self.root.geometry("820x600")
-        self.root.minsize(735, 545)
+        self.root.geometry("820x630")
+        self.root.minsize(735, 575)
         self.root.columnconfigure(0, weight=1)
         self.root.rowconfigure(1, weight=1)
         self.controller = Controller(self)
@@ -19,7 +19,7 @@ class Window:
         self.updating = False
         form = ttk.Frame(self.root, padding=(12, 10, 12, 0))
         form.grid(row=0, column=0, sticky="ew")
-        self.rows = [ttk.Frame(form) for _ in range(14)]
+        self.rows = [ttk.Frame(form) for _ in range(16)]
         for key, value in self.controller.values.items():
             if key in CHECKS:
                 var = tk.BooleanVar(value=value)
