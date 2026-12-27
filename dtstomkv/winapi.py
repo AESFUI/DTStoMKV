@@ -104,6 +104,7 @@ def select_path(owner, kind, current):
                 free(pidl)
         return ""
     filters = {"cue": "CUE\0*.cue\0", "image": "Изображения\0*.jpg;*.jpeg;*.webp;*.png\0",
+               "video_file": "Видео\0*.mkv;*.mp4;*.mov;*.avi;*.webm;*.m4v;*.mpg;*.mpeg;*.ts;*.m2ts;*.wmv\0",
                "output": "Matroska\0*.mkv\0"}
     saving = kind == "output"
     if saving and len(current) < len(buf):

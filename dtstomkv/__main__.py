@@ -43,8 +43,11 @@ def main(argv=None):
                               "background — изображение на фоне, video — видеодорожка на фоне")
     convert.add_argument("--image", default="", help="JPG, PNG или WebP. Без --layout выбирается left. "
                          "Если путь пуст, в режимах left и background действует автопоиск")
+    convert.add_argument("--video-file", default="",
+                         help="Отдельный видеофайл для фона визуализации; --video-track выбирает дорожку в нём. "
+                              "Если путь пуст, используется видеодорожка исходного файла")
     convert.add_argument("--video-track", type=int, default=1,
-                         help="Номер видеодорожки исходного файла (с 1) для копирования или фона визуализации")
+                         help="Номер видеодорожки (с 1) для копирования или фона визуализации")
     convert.add_argument("--mix-video-color", action=argparse.BooleanOptionalAction, default=False,
                          help="Смешивать видео на фоне с цветом трека (по умолчанию выключено); "
                               "--no-mix-video-color оставляет исходные цвета видео")
@@ -71,6 +74,8 @@ def main(argv=None):
         parser.error("Для изображения укажите --video visual")
     if args.layout == "video" and args.video != "visual":
         parser.error("Для видеодорожки на фоне укажите --video visual")
+    if args.video_file and not (args.video == "visual" and args.layout == "video"):
+        parser.error("Для --video-file укажите --video visual --layout video")
     if args.mix_video_color and not (args.video == "visual" and args.layout == "video"):
         parser.error("Для --mix-video-color укажите --video visual --layout video")
     if not args.layout:

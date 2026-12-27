@@ -81,8 +81,17 @@ def main():
         model.assign("layout", "left")
         model.assign("image", "Фон.png")
         assert model.snapshot().options.image == "Фон.png"
+        model.assign("layout", "video")
+        assert model.values["mix_video_color"] is False
+        model.assign("video_file", "Фон.mp4")
+        model.assign("video_track", 2)
+        options = model.snapshot().options
+        assert (options.layout, options.video_file, options.video_track) == ("video", "Фон.mp4", 2)
+        model.assign("video_file", "")
+        model.assign("video_track", 1)
         model.assign("video", "copy")
         assert not model.snapshot().options.image
+        assert not model.snapshot().options.video_file
         model.assign("video", "none")
     model.assign("mode", "simple")
     model.show_progress(50)

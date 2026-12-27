@@ -9,8 +9,8 @@ class Window:
     def __init__(self):
         self.root = tk.Tk()
         self.root.title(TITLE)
-        self.root.geometry("820x630")
-        self.root.minsize(735, 575)
+        self.root.geometry("820x662")
+        self.root.minsize(735, 607)
         self.root.columnconfigure(0, weight=1)
         self.root.rowconfigure(1, weight=1)
         self.controller = Controller(self)
@@ -97,7 +97,8 @@ class Window:
         if kind == "output":
             return filedialog.asksaveasfilename(parent=self.root, initialfile=current,
                                                defaultextension=".mkv", filetypes=[("Matroska", "*.mkv")])
-        filters = {"cue": [("CUE", "*.cue *.CUE")], "image": [("Изображения", "*.jpg *.jpeg *.png *.webp")]}
+        filters = {"cue": [("CUE", "*.cue *.CUE")], "image": [("Изображения", "*.jpg *.jpeg *.png *.webp")],
+                   "video_file": [("Видео", "*.mkv *.mp4 *.mov *.avi *.webm *.m4v *.mpg *.mpeg *.ts *.m2ts *.wmv")]}
         return filedialog.askopenfilename(parent=self.root, filetypes=filters.get(kind, []) + [("Все файлы", "*")])
 
     def pause(self, event):

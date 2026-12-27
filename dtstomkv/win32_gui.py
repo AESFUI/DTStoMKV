@@ -40,13 +40,13 @@ class Window:
         if not w.register(c.byref(cls)):
             raise c.WinError(c.get_last_error())
         self.hwnd = w.create(0, self.class_name, TITLE, 0xCF0000 | WS_CLIPCHILDREN, -2147483648, 0,
-                             self.px(780), self.px(600), None, None, self.instance, None)
+                             self.px(780), self.px(632), None, None, self.instance, None)
         if not self.hwnd:
             raise c.WinError(c.get_last_error())
         self.font = w.font(-self.px(14), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI")
         for key in ("mode", "video", "source", "pick_source", "output", "pick_output", "use_cue",
                     "cue", "pick_cue", "album", "title", "layout", "resolution", "image", "pick_image",
-                    "video_track",
+                    "video_file", "pick_video_file", "video_track",
                     "codec", "bit_depth", "sample_rate", "mix_video_color", "convert_48k",
                     "copy_ac3", "bitrate", "max_channels",
                     "normalize_channels", "overwrite", "follow", "probe", "stop", "start", "progress",
@@ -181,7 +181,7 @@ class Window:
         try:
             if msg == WM_GETMINMAXINFO:
                 points = c.cast(lp, c.POINTER(w.POINT))
-                points[3] = w.POINT(self.px(730), self.px(545))
+                points[3] = w.POINT(self.px(730), self.px(577))
             elif msg == WM_SIZE and self.hwnd and not self.updating and wp != 1:
                 self.layout()
             elif msg == WM_COMMAND:

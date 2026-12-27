@@ -123,6 +123,65 @@ class VideoEncodingTests(unittest.TestCase):
         self.assertEqual(len(videos), 1)
         self.assertEqual(videos[0]["width"], 160)
 
+    def test_external_video_file_as_visualization_background(self):
+        import numpy as np
+        video = self.folder / "background video.mkv"
+        self.engine.run([self.engine.ffmpeg, "-v", "error", "-y",
+                         "-f", "lavfi", "-i", "color=c=red:s=80x60:r=10:d=0.3",
+                         "-f", "lavfi", "-i", "color=c=blue:s=80x60:r=10:d=0.3",
+                         "-map", "0:v", "-map", "1:v", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                         str(video)])
+        output = self.folder / "external-background.mkv"
+        self.engine.convert(self.source, output,
+                            Options(video="visual", layout="video", video_file=str(video), video_track=2,
+                                    resolution="160x120", fps=5, crf=0))
+        data = self.engine.probe(output)
+        video_stream = next(s for s in data["streams"] if s["codec_type"] == "video")
+        self.assertEqual((video_stream["codec_name"], video_stream["width"], video_stream["height"]),
+                         ("h264", 160, 120))
+        self.assertAlmostEqual(float(data["format"]["duration"]), 0.8, delta=0.1)
+        raw = output.with_suffix(".rgb")
+        self.engine.run([self.engine.ffmpeg, "-v", "error", "-i", str(output),
+                         "-f", "rawvideo", "-pix_fmt", "rgb24", str(raw)])
+        frames = np.frombuffer(raw.read_bytes(), np.uint8).reshape(-1, 120, 160, 3)
+        self.assertGreaterEqual(len(frames), 4)
+        corner = frames[-1, 5, 5]
+        self.assertGreater(int(corner[2]), 40)
+        self.assertLess(int(corner[0]), 30)
+        self.assertGreater(int(frames[-1].max()), 150)
+        with self.assertRaisesRegex(ValueError, "Видеофайл не найден"):
+            self.engine.convert(self.source, self.folder / "missing-file.mkv",
+                                Options(video="visual", layout="video",
+                                        video_file=str(self.folder / "missing.mp4"), resolution="160x120"))
+        with self.assertRaisesRegex(ValueError, "нет видеодорожек"):
+            self.engine.convert(self.source, self.folder / "no-track.mkv",
+                                Options(video="visual", layout="video", video_file=str(self.source),
+                                        resolution="160x120"))
+        with self.assertRaisesRegex(ValueError, "Видеодорожка 3"):
+            self.engine.convert(self.source, self.folder / "missing-track.mkv",
+                                Options(video="visual", layout="video", video_file=str(video),
+                                        video_track=3, resolution="160x120"))
+        with self.assertRaisesRegex(ValueError, "только в режиме"):
+            self.engine.convert(self.source, self.folder / "wrong-layout.mkv",
+                                Options(video="visual", layout="left", video_file=str(video),
+                                        resolution="160x120"))
+        with self.assertRaisesRegex(ValueError, "совпадают"):
+            self.engine.convert(self.source, video,
+                                Options(video="visual", layout="video", video_file=str(video),
+                                        resolution="160x120", overwrite=True))
+        cli_output = self.folder / "cli-external-background.mkv"
+        result = subprocess.run([sys.executable, "-m", "dtstomkv", "convert", str(self.source), str(cli_output),
+                                 "--video", "visual", "--layout", "video", "--video-file", str(video),
+                                 "--video-track", "2", "--resolution", "160x120", "--fps", "5"],
+                                capture_output=True, **process_options())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        cli_videos = [s for s in self.engine.probe(cli_output)["streams"] if s["codec_type"] == "video"]
+        self.assertEqual([(s["width"], s["height"]) for s in cli_videos], [(160, 120)])
+        invalid = subprocess.run([sys.executable, "-m", "dtstomkv", "convert", str(self.source),
+                                  str(self.folder / "invalid.mkv"), "--video-file", str(video)],
+                                 capture_output=True, **process_options())
+        self.assertNotEqual(invalid.returncode, 0)
+
     def test_cli_uses_h264(self):
         output = self.folder / "cli.mkv"
         result = subprocess.run([sys.executable, "-m", "dtstomkv", "convert", str(self.source), str(output),

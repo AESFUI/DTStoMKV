@@ -281,6 +281,7 @@ class Options:
     copy_ac3: bool = True
     layout: str = "color"
     image: str = ""
+    video_file: str = ""
     video_track: int = 1
     mix_video_color: bool = False
     convert_48k: bool = True
@@ -383,7 +384,10 @@ class Converter:
         if options.layout == "video":
             layout = "video"
             side = False
-            self.log(f"Видео на фоне: дорожка {options.video_track}")
+            if options.video_file:
+                self.log(f"Видео на фоне: {Path(options.video_file).name}, дорожка {options.video_track}")
+            else:
+                self.log(f"Видео на фоне: дорожка {options.video_track} исходного файла")
         else:
             layout = prepare_artwork(source, options.layout, options.image, (width, height), work, self.log)
             side = layout == "left"
@@ -475,6 +479,15 @@ class Converter:
             raise ValueError("Номер видеодорожки должен быть положительным целым числом")
         if options.layout not in LAYOUTS:
             raise ValueError("Неизвестный режим оформления")
+        if options.video_file and not (options.video == "visual" and options.layout == "video"):
+            raise ValueError("Отдельный видеофайл используется только в режиме «Видео на фоне»")
+        video_file = None
+        if options.video_file:
+            video_file = Path(options.video_file).expanduser().resolve()
+            if not video_file.is_file():
+                raise ValueError(f"Видеофайл не найден: {video_file}")
+            if destination == video_file or (destination.exists() and os.path.samefile(destination, video_file)):
+                raise ValueError("Видеофайл и выходной файл совпадают. Выберите другое имя результата MKV.")
         if options.codec not in ("lpcm", "flac", "ac3", "truehd"):
             raise ValueError("Неизвестный аудиокодек")
         if options.bit_depth not in ("Auto", "16", "24", "32"):
@@ -492,15 +505,24 @@ class Converter:
         if audio is None:
             raise ValueError("Нет аудиопотоков")
         video_streams = [s for s in data.get("streams", []) if s.get("codec_type") == "video"]
-        if options.video_track > len(video_streams):
-            if options.video == "copy" and not video_streams and options.video_track == 1:
-                pass  # Preserve the existing audio-only behavior when copying from a file without video.
-            elif options.video == "visual" and options.layout == "video":
+        if options.video == "visual" and options.layout == "video":
+            if video_file is not None:
+                background_data = self.probe(video_file)
+                video_streams = [s for s in background_data.get("streams", [])
+                                 if s.get("codec_type") == "video"]
+                if options.video_track > len(video_streams):
+                    if not video_streams:
+                        raise ValueError("В выбранном видеофайле нет видеодорожек")
+                    raise ValueError(f"Видеодорожка {options.video_track} не найдена: в видеофайле видео "
+                                     f"{len(video_streams)}")
+            elif options.video_track > len(video_streams):
                 if not video_streams:
                     raise ValueError("В исходном файле нет видеодорожки для фона")
                 raise ValueError(f"Видеодорожка {options.video_track} не найдена: в файле видео "
                                  f"{len(video_streams)}")
-            elif options.video == "copy":
+        elif options.video == "copy" and options.video_track > len(video_streams):
+            # Preserve the existing audio-only behavior when copying from a file without video.
+            if not (not video_streams and options.video_track == 1):
                 raise ValueError(f"Видеодорожка {options.video_track} не найдена: в файле видео "
                                  f"{len(video_streams)}")
         source_codec = audio.get("codec_name", "unknown")
@@ -565,7 +587,8 @@ class Converter:
                             f"color=c=black:s={options.resolution}:r={options.fps}:d={duration}"]
                 metadata_index = 2
                 if options.layout == "video":
-                    command += ["-stream_loop", "-1", "-i", str(source)]
+                    command += ["-stream_loop", "-1", "-i",
+                                str(video_file) if video_file is not None else str(source)]
                     metadata_index = 3
             if tracks:
                 write_chapters(work / "chapters.txt", tracks, duration)

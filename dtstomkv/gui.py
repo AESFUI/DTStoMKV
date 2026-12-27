@@ -26,19 +26,19 @@ CHECKS = {"use_cue": "Главы CUE", "copy_ac3": "Копировать исх�
           "mix_video_color": "Смешивать видео с цветом",
           "convert_48k": "Конвертировать в 48 кГц", "normalize_channels": "Назначать каналы",
           "overwrite": "Перезаписывать файлы", "follow": "Автопрокрутка"}
-PATHS = ("source", "output", "cue", "image")
+PATHS = ("source", "output", "cue", "image", "video_file")
 BUTTONS = {**{"pick_" + k: "Обзор…" for k in PATHS}, "probe": "Сведения",
            "start": "Создать MKV", "stop": "Остановить"}
 LABELS = {"mode_label": "Режим", "video_label": "Видео", "source_label": "Исходный файл",
           "output_label": "Выходной MKV", "cue_label": "Файл CUE", "album_label": "Альбом",
           "title_label": "Трек", "layout_label": "Оформление", "image_label": "Изображение",
-          "video_track_label": "Видеотрек",
+          "video_file_label": "Видеофайл", "video_track_label": "Видеотрек",
           "resolution_label": "Разрешение", "codec_label": "Аудиокодек", "depth_label": "Битность LPCM",
           "rate_label": "Частота, Гц", "bitrate_label": "Битрейт AC3", "channels_label": "Макс. каналов",
           "batch_hint": "Одноимённые CUE добавляются автоматически. Пустая папка вывода — рядом с исходниками.",
           "status": "Готов к работе", "percent": "0%", "log_label": "Журнал"}
 FORM = dict(source="", output="", cue="", use_cue=False, album="", title="Full Album",
-            video="none", resolution="1280x720", layout="color", image="", video_track=1,
+            video="none", resolution="1280x720", layout="color", image="", video_file="", video_track=1,
             codec="lpcm", bit_depth="Auto", sample_rate="Auto")
 DEFAULTS = dict(mode="simple", copy_ac3=True, mix_video_color=False, convert_48k=True,
                 normalize_channels=True, overwrite=False, max_channels=6, bitrate="448k", follow=True)
@@ -82,6 +82,7 @@ class Controller:
         if v["video"] == "copy":
             yield ("video_track_label", 119), ("video_track", 90)
         elif v["video"] == "visual" and v["layout"] == "video":
+            yield ("video_file_label", 119), ("video_file", -1), ("pick_video_file", 86)
             yield ("mix_video_color", -1), ("video_track_label", 119), ("video_track", 90)
         yield (("codec_label", 119), ("codec", -1), ("depth_label", 118), ("bit_depth", -1),
                ("rate_label", 90), ("sample_rate", -1))
@@ -162,6 +163,7 @@ class Controller:
                           sample_rate=v["sample_rate"], bit_depth=v["bit_depth"] if v["codec"] == "lpcm" else "Auto",
                           resolution=v["resolution"].strip() if v["video"] == "visual" else "1280x720",
                           image=v["image"].strip() if layout in ("left", "background") else "", layout=layout,
+                          video_file=v["video_file"].strip() if layout == "video" else "",
                           video_track=v["video_track"],
                           mix_video_color=v["mix_video_color"] if layout == "video" else False,
                           bitrate=v["bitrate"], max_channels=v["max_channels"], overwrite=v["overwrite"],

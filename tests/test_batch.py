@@ -79,6 +79,23 @@ class BatchTests(GuiCase):
                 self.assertEqual(call.args[2].max_channels, 6)
             self.assertEqual(percentages, [0.0, 100.0, 0.0, 50.0, 100.0] * 2)
 
+    def test_external_video_background_is_shared_by_batch_jobs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            (folder / "first.wav").touch()
+            (folder / "second.wav").touch()
+            app = self.window
+            app.assign("source", directory)
+            app.assign("video", "visual")
+            app.assign("layout", "video")
+            app.assign("video_file", "Фон.mp4")
+            app.assign("video_track", 2)
+            items = app.snapshot().items()
+            self.assertEqual(len(items), 2)
+            for item in items:
+                self.assertEqual((item.options.layout, item.options.video_file, item.options.video_track),
+                                 ("video", "Фон.mp4", 2))
+
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
     def test_snapshot_and_repeat_batch_with_uppercase_cue(self):
         with tempfile.TemporaryDirectory() as directory:

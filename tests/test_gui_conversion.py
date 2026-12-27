@@ -38,33 +38,51 @@ class ConversionWindowTests(GuiCase):
         model.assign("source", "a.mkv")
         self.assertNotIn("video_track", {key for row in model.rows() for key, _ in row})
         model.assign("video", "copy")
-        self.assertIn("video_track", {key for row in model.rows() for key, _ in row})
+        keys = {key for row in model.rows() for key, _ in row}
+        self.assertIn("video_track", keys)
+        self.assertNotIn("video_file", keys)
+        self.assertNotIn("pick_video_file", keys)
         model.assign("video_track", 2)
         options = model.snapshot().options
         self.assertEqual((options.video, options.video_track), ("copy", 2))
         model.assign("video", "visual")
         model.assign("layout", "video")
         keys = {key for row in model.rows() for key, _ in row}
+        self.assertIn("video_file", keys)
+        self.assertIn("pick_video_file", keys)
         self.assertIn("video_track", keys)
         self.assertIn("mix_video_color", keys)
         self.assertFalse(model.values["mix_video_color"])
         options = model.snapshot().options
-        self.assertEqual((options.layout, options.image, options.video_track, options.mix_video_color),
-                         ("video", "", 2, False))
+        self.assertEqual((options.layout, options.image, options.video_file, options.video_track,
+                          options.mix_video_color), ("video", "", "", 2, False))
+        self.view.browse.return_value = "Концерт.mp4"
+        model.click("pick_video_file")
+        self.view.browse.assert_called_with("video_file", "")
+        options = model.snapshot().options
+        self.assertEqual((options.video, options.layout, options.video_file, options.video_track),
+                         ("visual", "video", "Концерт.mp4", 2))
         model.assign("mix_video_color", True)
         self.assertTrue(model.snapshot().options.mix_video_color)
         model.assign("layout", "left")
-        self.assertNotIn("mix_video_color", {key for row in model.rows() for key, _ in row})
-        self.assertFalse(model.snapshot().options.mix_video_color)
+        keys = {key for row in model.rows() for key, _ in row}
+        self.assertNotIn("mix_video_color", keys)
+        self.assertNotIn("video_file", keys)
+        options = model.snapshot().options
+        self.assertEqual((options.mix_video_color, options.video_file), (False, ""))
         model.assign("layout", "video")
+        self.assertEqual(model.snapshot().options.video_file, "Концерт.mp4")
         model.assign("image", "Фон.jpg")
         options = model.snapshot().options
         self.assertEqual((options.video, options.layout, options.image), ("visual", "left", "Фон.jpg"))
+        self.assertEqual(options.video_file, "")
         model.assign("mode", "visual")
         model.assign("cue", "a.cue")
         model.assign("layout", "video")
         keys = {key for row in model.rows() for key, _ in row}
         self.assertNotIn("image", keys)
+        self.assertIn("video_file", keys)
+        self.assertIn("pick_video_file", keys)
         self.assertIn("video_track", keys)
         self.assertIn("mix_video_color", keys)
 
