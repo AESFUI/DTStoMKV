@@ -44,10 +44,8 @@ def main(argv=None):
     convert.add_argument("--image", default="", help="JPG, PNG или WebP. Без --layout выбирается left. "
                          "Если путь пуст, в режимах left и background действует автопоиск")
     convert.add_argument("--video-file", default="",
-                         help="Отдельный видеофайл для фона визуализации; --video-track выбирает дорожку в нём. "
+                         help="Отдельный видеофайл для фона визуализации. Используется первая видеодорожка. "
                               "Если путь пуст, используется видеодорожка исходного файла")
-    convert.add_argument("--video-track", type=int, default=1,
-                         help="Номер видеодорожки (с 1) для копирования или фона визуализации")
     convert.add_argument("--mix-video-color", action=argparse.BooleanOptionalAction, default=False,
                          help="Смешивать видео на фоне с цветом трека (по умолчанию выключено); "
                               "--no-mix-video-color оставляет исходные цвета видео")
@@ -66,18 +64,6 @@ def main(argv=None):
         from .gui import main as gui_main
         gui_main()
         return 0
-    if args.video_track < 1:
-        parser.error("--video-track должен быть положительным числом")
-    if args.image and args.layout in ("color", "video"):
-        parser.error(f"--image несовместим с --layout {args.layout}")
-    if (args.image or args.layout in ("left", "background")) and args.video != "visual":
-        parser.error("Для изображения укажите --video visual")
-    if args.layout == "video" and args.video != "visual":
-        parser.error("Для видеодорожки на фоне укажите --video visual")
-    if args.video_file and not (args.video == "visual" and args.layout == "video"):
-        parser.error("Для --video-file укажите --video visual --layout video")
-    if args.mix_video_color and not (args.video == "visual" and args.layout == "video"):
-        parser.error("Для --mix-video-color укажите --video visual --layout video")
     if not args.layout:
         args.layout = "left" if args.image else "color"
     stop = threading.Event()

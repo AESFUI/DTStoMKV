@@ -2,8 +2,8 @@
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from .core import (Cancelled, Options, SUPPORTED_EXTS, audio_codec_name, audio_format,
-                   default_output, detect_bit_depth)
+from .audio import audio_codec_name, audio_format, detect_bit_depth
+from .core import Cancelled, Options, SUPPORTED_EXTS, default_output
 
 
 def stream_info(data):
@@ -40,8 +40,9 @@ class Job:
         if not self.source.is_dir():
             raise ValueError("Выберите корректную исходную папку")
         files, cues = [], {}
+        background = Path(self.options.video_file).expanduser().resolve() if self.options.video_file else None
         for path in self.source.iterdir():
-            if not path.is_file():
+            if not path.is_file() or (background and path.resolve() == background):
                 continue
             if path.suffix.lower() == ".cue":
                 cues[path.stem.casefold()] = str(path)

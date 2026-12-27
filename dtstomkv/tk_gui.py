@@ -2,6 +2,7 @@
 import tkinter as tk
 from tkinter import filedialog, messagebox, scrolledtext, ttk
 
+from .video import VIDEO_PATTERNS
 from .gui import BUTTONS, CHECKS, CHOICES, LABELS, TITLE, Controller
 
 
@@ -98,7 +99,7 @@ class Window:
             return filedialog.asksaveasfilename(parent=self.root, initialfile=current,
                                                defaultextension=".mkv", filetypes=[("Matroska", "*.mkv")])
         filters = {"cue": [("CUE", "*.cue *.CUE")], "image": [("Изображения", "*.jpg *.jpeg *.png *.webp")],
-                   "video_file": [("Видео", "*.mkv *.mp4 *.mov *.avi *.webm *.m4v *.mpg *.mpeg *.ts *.m2ts *.wmv")]}
+                   "video_file": [("Видео", " ".join(VIDEO_PATTERNS))]}
         return filedialog.askopenfilename(parent=self.root, filetypes=filters.get(kind, []) + [("Все файлы", "*")])
 
     def pause(self, event):

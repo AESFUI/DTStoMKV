@@ -33,35 +33,32 @@ class ConversionWindowTests(GuiCase):
         model.assign("layout", "color")
         self.assertFalse(model.snapshot().options.image)
 
-    def test_video_track_selection_and_video_background(self):
+    def test_video_background(self):
         model = self.window
         model.assign("source", "a.mkv")
         self.assertNotIn("video_track", {key for row in model.rows() for key, _ in row})
         model.assign("video", "copy")
         keys = {key for row in model.rows() for key, _ in row}
-        self.assertIn("video_track", keys)
         self.assertNotIn("video_file", keys)
         self.assertNotIn("pick_video_file", keys)
-        model.assign("video_track", 2)
         options = model.snapshot().options
-        self.assertEqual((options.video, options.video_track), ("copy", 2))
+        self.assertEqual(options.video, "copy")
         model.assign("video", "visual")
         model.assign("layout", "video")
         keys = {key for row in model.rows() for key, _ in row}
         self.assertIn("video_file", keys)
         self.assertIn("pick_video_file", keys)
-        self.assertIn("video_track", keys)
         self.assertIn("mix_video_color", keys)
         self.assertFalse(model.values["mix_video_color"])
         options = model.snapshot().options
-        self.assertEqual((options.layout, options.image, options.video_file, options.video_track,
-                          options.mix_video_color), ("video", "", "", 2, False))
+        self.assertEqual((options.layout, options.image, options.video_file,
+                          options.mix_video_color), ("video", "", "", False))
         self.view.browse.return_value = "Концерт.mp4"
         model.click("pick_video_file")
         self.view.browse.assert_called_with("video_file", "")
         options = model.snapshot().options
-        self.assertEqual((options.video, options.layout, options.video_file, options.video_track),
-                         ("visual", "video", "Концерт.mp4", 2))
+        self.assertEqual((options.video, options.layout, options.video_file),
+                         ("visual", "video", "Концерт.mp4"))
         model.assign("mix_video_color", True)
         self.assertTrue(model.snapshot().options.mix_video_color)
         model.assign("layout", "left")
@@ -83,8 +80,23 @@ class ConversionWindowTests(GuiCase):
         self.assertNotIn("image", keys)
         self.assertIn("video_file", keys)
         self.assertIn("pick_video_file", keys)
-        self.assertIn("video_track", keys)
         self.assertIn("mix_video_color", keys)
+
+    def test_background_without_mixing_reports_only_encoding(self):
+        model = self.window
+        model.assign("source", "music.wav")
+        model.assign("video", "visual")
+        model.assign("layout", "video")
+        model.assign("video_file", "background.mp4")
+        with patch("dtstomkv.gui.Converter") as converter:
+            engine = converter.return_value
+            engine.stop_event.is_set.return_value = False
+            engine.convert.side_effect = lambda *_: converter.call_args.kwargs["on_progress"](50)
+            model.click("start")
+            self.finish_task()
+        self.assertFalse(self.errors)
+        self.assertIn(("status", "Генерация MKV"), self.states)
+        self.assertNotIn(("status", "Цвета треков"), self.states)
 
     def test_48k_check_applies_only_to_lpcm(self):
         form = self.window

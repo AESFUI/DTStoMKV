@@ -46,7 +46,7 @@ class Window:
         self.font = w.font(-self.px(14), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI")
         for key in ("mode", "video", "source", "pick_source", "output", "pick_output", "use_cue",
                     "cue", "pick_cue", "album", "title", "layout", "resolution", "image", "pick_image",
-                    "video_file", "pick_video_file", "video_track",
+                    "video_file", "pick_video_file",
                     "codec", "bit_depth", "sample_rate", "mix_video_color", "convert_48k",
                     "copy_ac3", "bitrate", "max_channels",
                     "normalize_channels", "overwrite", "follow", "probe", "stop", "start", "progress",

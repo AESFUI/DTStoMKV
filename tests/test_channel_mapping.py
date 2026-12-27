@@ -5,7 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from dtstomkv.core import Converter, Options, normalized_channel_map
+from dtstomkv.audio import normalized_channel_map
+from dtstomkv.core import Converter, Options
 from dtstomkv.runtime import process_options
 
 

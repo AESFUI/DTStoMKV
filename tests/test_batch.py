@@ -88,13 +88,14 @@ class BatchTests(GuiCase):
             app.assign("source", directory)
             app.assign("video", "visual")
             app.assign("layout", "video")
-            app.assign("video_file", "Фон.mp4")
-            app.assign("video_track", 2)
+            background = folder / "Фон.mkv"
+            background.touch()
+            app.assign("video_file", str(background))
             items = app.snapshot().items()
             self.assertEqual(len(items), 2)
             for item in items:
-                self.assertEqual((item.options.layout, item.options.video_file, item.options.video_track),
-                                 ("video", "Фон.mp4", 2))
+                self.assertEqual((item.options.layout, item.options.video_file),
+                                 ("video", str(background)))
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
     def test_snapshot_and_repeat_batch_with_uppercase_cue(self):

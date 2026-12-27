@@ -4,6 +4,8 @@ from ctypes.wintypes import (BOOL, DWORD, HBRUSH, HINSTANCE, HWND, LPARAM, LPCWS
                              LPWSTR, POINT, UINT, WORD, WPARAM)
 from pathlib import Path
 
+from .video import VIDEO_PATTERNS
+
 PTR, INT = c.c_void_p, c.c_int
 WNDPROC = c.WINFUNCTYPE(c.c_ssize_t, HWND, UINT, WPARAM, LPARAM)
 SUBCLASS = c.WINFUNCTYPE(c.c_ssize_t, HWND, UINT, WPARAM, LPARAM, WPARAM, WPARAM)
@@ -104,7 +106,7 @@ def select_path(owner, kind, current):
                 free(pidl)
         return ""
     filters = {"cue": "CUE\0*.cue\0", "image": "Изображения\0*.jpg;*.jpeg;*.webp;*.png\0",
-               "video_file": "Видео\0*.mkv;*.mp4;*.mov;*.avi;*.webm;*.m4v;*.mpg;*.mpeg;*.ts;*.m2ts;*.wmv\0",
+               "video_file": "Видео\0" + ";".join(VIDEO_PATTERNS) + "\0",
                "output": "Matroska\0*.mkv\0"}
     saving = kind == "output"
     if saving and len(current) < len(buf):

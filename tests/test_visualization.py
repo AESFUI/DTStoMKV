@@ -9,7 +9,10 @@ from unittest.mock import patch
 import numpy as np
 from PIL import ImageFont
 
-from dtstomkv.core import Converter, Options, audio_format, fit_text, playback_timer, sound_color, sound_features
+from dtstomkv.analysis import sound_color, sound_features
+from dtstomkv.audio import audio_format
+from dtstomkv.core import Converter, Options
+from dtstomkv.visualization import fit_text, playback_timer, visualization
 from dtstomkv.runtime import font_path
 
 
@@ -163,12 +166,11 @@ class VisualIntegrationTests(unittest.TestCase):
             dts = work / "source.dts"
             engine.run([engine.ffmpeg, "-v", "error", "-i", str(source), "-ac", "2",
                         "-c:a", "dca", "-strict", "-2", str(dts)])
-            original_visualization = engine.visualization
             captured = {}
 
             def inspect(*args):
-                original_visualization(*args)
-                staging = args[4]
+                visualization(*args)
+                staging = args[5]
                 captured["title"] = (staging / "track0.txt").read_text(encoding="utf-8")
                 captured["format"] = (staging / "format.txt").read_text(encoding="utf-8")
                 captured["timer"] = (staging / "timer.txt").read_text(encoding="utf-8")
@@ -176,7 +178,7 @@ class VisualIntegrationTests(unittest.TestCase):
             cases = (("none", source, "LPCM"), ("copy", source, "LPCM"),
                      ("visual", source, "LPCM"), ("visual", dts, "DTS"))
             for mode, current_source, source_codec in cases:
-                with self.subTest(mode=mode, source_codec=source_codec), patch.object(engine, "visualization", side_effect=inspect):
+                with self.subTest(mode=mode, source_codec=source_codec), patch("dtstomkv.core.visualization", side_effect=inspect):
                     messages.clear()
                     output = work / f"{mode}-{source_codec}.mkv"
                     engine.convert(current_source, output, Options(video=mode, title="Длинное имя трека " * 8,
@@ -210,7 +212,7 @@ class VisualIntegrationTests(unittest.TestCase):
                 engine._file_filters = None
                 with patch.object(engine, "run", return_value=f"ffmpeg version {version}"):
                     arguments = engine.video_filter(work)
-                    complex_arguments = engine.filter_complex(work)
+                    complex_arguments = engine.video_filter(work, complex_graph=True)
                 self.assertEqual(arguments[0], option)
                 self.assertEqual(complex_arguments[0], complex_option)
                 # Older FFmpeg installations can only execute the inline form.

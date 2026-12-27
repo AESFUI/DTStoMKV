@@ -83,7 +83,7 @@ class ArtworkTests(unittest.TestCase):
                 output = self.folder / f"{layout}.mkv"
                 raw = output.with_suffix(".rgb")
                 options = Options(video="visual", layout=layout, cue=str(cue), resolution="640x360", fps=2)
-                with patch("dtstomkv.core.sound_color", side_effect=["0x006000", "0x000060"]):
+                with patch("dtstomkv.visualization.sound_color", side_effect=["0x006000", "0x000060"]):
                     engine.convert(self.source, output, options)
                 engine.run([engine.ffmpeg, "-v", "error", "-i", str(output), "-f", "rawvideo",
                             "-pix_fmt", "rgb24", str(raw)])

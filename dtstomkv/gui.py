@@ -18,7 +18,6 @@ CHOICES = {
     "bit_depth": {s: s for s in ("Auto", "16", "24", "32")},
     "sample_rate": {s: s for s in ("Auto", "44100", "48000", "88200", "96000")},
     "layout": LAYOUTS,
-    "video_track": {n: str(n) for n in range(1, 17)},
     "bitrate": {s: s for s in ("192k", "384k", "448k", "640k")},
     "max_channels": {6: "5.1", 8: "7.1"},
 }
@@ -32,13 +31,13 @@ BUTTONS = {**{"pick_" + k: "Обзор…" for k in PATHS}, "probe": "Сведе
 LABELS = {"mode_label": "Режим", "video_label": "Видео", "source_label": "Исходный файл",
           "output_label": "Выходной MKV", "cue_label": "Файл CUE", "album_label": "Альбом",
           "title_label": "Трек", "layout_label": "Оформление", "image_label": "Изображение",
-          "video_file_label": "Видеофайл", "video_track_label": "Видеотрек",
+          "video_file_label": "Видеофайл",
           "resolution_label": "Разрешение", "codec_label": "Аудиокодек", "depth_label": "Битность LPCM",
           "rate_label": "Частота, Гц", "bitrate_label": "Битрейт AC3", "channels_label": "Макс. каналов",
           "batch_hint": "Одноимённые CUE добавляются автоматически. Пустая папка вывода — рядом с исходниками.",
           "status": "Готов к работе", "percent": "0%", "log_label": "Журнал"}
 FORM = dict(source="", output="", cue="", use_cue=False, album="", title="Full Album",
-            video="none", resolution="1280x720", layout="color", image="", video_file="", video_track=1,
+            video="none", resolution="1280x720", layout="color", image="", video_file="",
             codec="lpcm", bit_depth="Auto", sample_rate="Auto")
 DEFAULTS = dict(mode="simple", copy_ac3=True, mix_video_color=False, convert_48k=True,
                 normalize_channels=True, overwrite=False, max_channels=6, bitrate="448k", follow=True)
@@ -79,11 +78,9 @@ class Controller:
                     row.extend([("title_label", 45), ("title", -1)])
                 yield row
             yield ("layout_label", 119), ("layout", -1), ("resolution_label", 100), ("resolution", 135)
-        if v["video"] == "copy":
-            yield ("video_track_label", 119), ("video_track", 90)
-        elif v["video"] == "visual" and v["layout"] == "video":
+        if v["video"] == "visual" and v["layout"] == "video":
             yield ("video_file_label", 119), ("video_file", -1), ("pick_video_file", 86)
-            yield ("mix_video_color", -1), ("video_track_label", 119), ("video_track", 90)
+            yield (("mix_video_color", -1),)
         yield (("codec_label", 119), ("codec", -1), ("depth_label", 118), ("bit_depth", -1),
                ("rate_label", 90), ("sample_rate", -1))
         yield ("copy_ac3", -1), ("bitrate_label", 100), ("bitrate", 90), ("channels_label", 110), ("max_channels", 90)
@@ -164,11 +161,11 @@ class Controller:
                           resolution=v["resolution"].strip() if v["video"] == "visual" else "1280x720",
                           image=v["image"].strip() if layout in ("left", "background") else "", layout=layout,
                           video_file=v["video_file"].strip() if layout == "video" else "",
-                          video_track=v["video_track"],
                           mix_video_color=v["mix_video_color"] if layout == "video" else False,
                           bitrate=v["bitrate"], max_channels=v["max_channels"], overwrite=v["overwrite"],
                           copy_ac3=v["copy_ac3"], convert_48k=v["convert_48k"],
                           normalize_channels=v["normalize_channels"])
+        options.validate()
         return Job(Path(source).expanduser(), Path(output).expanduser(), options, self.batch)
 
     def click(self, key):
@@ -209,7 +206,7 @@ class Controller:
         def start_file(index, count):
             nonlocal prefix, colors
             prefix = f"{index}/{count} · " if request.batch else ""
-            colors = request.options.video == "visual"
+            colors = request.options.needs_colors
 
         def progress(percent):
             nonlocal colors

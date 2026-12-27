@@ -44,12 +44,12 @@ class Ac3CopyTests(unittest.TestCase):
 
     def test_preserves_ac3_packets_and_channels_in_all_video_modes(self):
         expected_hash = self.packet_hash(self.source)
-        original_visualization = self.engine.visualization
+        from dtstomkv.visualization import visualization
         labels = []
 
         def inspect_visualization(*args):
-            labels.append(args[5])
-            return original_visualization(*args)
+            labels.append(args[-1])
+            return visualization(*args)
 
         for mode in ("none", "copy", "visual"):
             with self.subTest(mode=mode):
@@ -60,7 +60,7 @@ class Ac3CopyTests(unittest.TestCase):
                         self.skipTest(str(error))
                 output = self.folder / f"{mode}.mkv"
                 self.messages.clear()
-                with patch.object(self.engine, "visualization", side_effect=inspect_visualization):
+                with patch("dtstomkv.core.visualization", side_effect=inspect_visualization):
                     self.engine.convert(self.source, output, Options(
                         video=mode, codec="lpcm", bit_depth="32", sample_rate="48000",
                         bitrate="192k", cue=str(self.cue), resolution="320x240"))
