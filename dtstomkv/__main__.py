@@ -45,6 +45,9 @@ def main(argv=None):
                          "Если путь пуст, в режимах left и background действует автопоиск")
     convert.add_argument("--video-track", type=int, default=1,
                          help="Номер видеодорожки исходного файла (с 1) для копирования или фона визуализации")
+    convert.add_argument("--mix-video-color", action=argparse.BooleanOptionalAction, default=False,
+                         help="Смешивать видео на фоне с цветом трека (по умолчанию выключено); "
+                              "--no-mix-video-color оставляет исходные цвета видео")
     convert.add_argument("--resolution", default="1280x720")
     convert.add_argument("--bitrate", default="448k")
     convert.add_argument("--fps", type=int, default=10)
@@ -68,6 +71,8 @@ def main(argv=None):
         parser.error("Для изображения укажите --video visual")
     if args.layout == "video" and args.video != "visual":
         parser.error("Для видеодорожки на фоне укажите --video visual")
+    if args.mix_video_color and not (args.video == "visual" and args.layout == "video"):
+        parser.error("Для --mix-video-color укажите --video visual --layout video")
     if not args.layout:
         args.layout = "left" if args.image else "color"
     stop = threading.Event()

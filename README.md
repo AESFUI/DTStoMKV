@@ -21,7 +21,8 @@ Windows использует системные элементы Win32 чере�
 - Главы и названия треков из однофайлового CUE, UTF-8/BOM и Windows-1251.
 - Визуализация с названием альбома и трека, общим таймером, таймером трека для CUE и цветом по анализу аудио.
 - Обложка слева, изображение или выбранная видеодорожка на фоне; для изображений
-  доступен ручной выбор или автопоиск рядом с аудио.
+  доступен ручной выбор или автопоиск рядом с аудио. Видео на фоне по умолчанию
+  показывается в исходных цветах, смешивание с цветом трека включается отдельно.
 - Формат исходного и выходного звука в журнале во всех режимах, включая пакетный;
   формат результата и кодек исходника также отображаются в визуализации
   (например, `DTS -> LPCM · 24 bit · 44.1 kHz · 5.1` или `AC3 -> AC3 · 44.1 kHz · 5.1`).
@@ -101,6 +102,7 @@ python -m dtstomkv convert album.wav album.mkv --video visual --cue album.cue --
 python -m dtstomkv convert album.wav album.mkv --video visual --cue album.cue --layout left
 python -m dtstomkv convert input.dts output.mkv --video visual --layout background --image "Концерт.jpg"
 python -m dtstomkv convert input.mkv output.mkv --video visual --layout video --video-track 2
+python -m dtstomkv convert input.mkv output.mkv --video visual --layout video --video-track 2 --mix-video-color
 python -m dtstomkv convert input.wav output.mkv --codec flac --flac-level 8
 python -m dtstomkv convert input.flac output.mkv --no-convert-48k
 python -m dtstomkv convert input.wav output.mkv --codec ac3 --bitrate 640k --sample-rate 48000 --no-copy-ac3
@@ -220,8 +222,11 @@ FFmpeg и ffprobe ищутся через PATH. Произвольные пут�
 - **Изображение на фоне** (`background`) заполняет кадр с обрезкой краёв.
   Изображение затемняется и смешивается с цветом трека. Текст остаётся по центру.
 - **Видео на фоне** (`video`) показывает выбранную видеодорожку исходного файла
-  на весь кадр с обрезкой краёв, затемняет её и смешивает с цветом трека.
-  Короткий ролик повторяется до конца записи. Текст остаётся по центру.
+  на весь кадр с обрезкой краёв. Короткий ролик повторяется до конца записи,
+  текст остаётся по центру. По умолчанию видео сохраняет исходные цвета без
+  смешивания с цветом трека; включите «Смешивать видео с цветом» в GUI или
+  добавьте `--mix-video-color` в CLI, чтобы затемнить видео и смешать его
+  с цветом текущего трека. `--no-mix-video-color` явно отключает смешивание.
 
 В режимах «Копировать видео» и «Видео на фоне» появляется поле «Видеотрек»
 (в CLI — `--video-track N`, нумерация с 1, по умолчанию 1). «Сведения» показывают

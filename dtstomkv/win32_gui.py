@@ -47,7 +47,8 @@ class Window:
         for key in ("mode", "video", "source", "pick_source", "output", "pick_output", "use_cue",
                     "cue", "pick_cue", "album", "title", "layout", "resolution", "image", "pick_image",
                     "video_track",
-                    "codec", "bit_depth", "sample_rate", "convert_48k", "copy_ac3", "bitrate", "max_channels",
+                    "codec", "bit_depth", "sample_rate", "mix_video_color", "convert_48k",
+                    "copy_ac3", "bitrate", "max_channels",
                     "normalize_channels", "overwrite", "follow", "probe", "stop", "start", "progress",
                     "log", *LABELS):
             self._add(key)

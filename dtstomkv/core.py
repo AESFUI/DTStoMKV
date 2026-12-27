@@ -282,6 +282,7 @@ class Options:
     layout: str = "color"
     image: str = ""
     video_track: int = 1
+    mix_video_color: bool = False
     convert_48k: bool = True
 
 
@@ -438,15 +439,19 @@ class Converter:
         if layout == "color":
             graph = ",".join(boxes + texts)
         elif layout == "video":
-            # The generated color stream sets duration and FPS; the second
-            # copy of the source is looped and trimmed to the audio duration.
-            graph = ("[1:v]" + ",".join(boxes) + "[base];"
-                     f"[2:v:{options.video_track - 1}]"
-                     f"scale={width}:{height}:force_original_aspect_ratio=increase,"
-                     f"crop={width}:{height},fps={options.fps},setsar=1,"
-                     "format=yuva420p,colorchannelmixer=aa=0.47,"
-                     f"trim=duration={duration},setpts=PTS-STARTPTS[bg];"
-                     "[base][bg]overlay=shortest=1[comp];[comp]" + ",".join(texts) + "[v]")
+            # The second copy of the source is looped and trimmed to the audio duration.
+            video_source = (f"[2:v:{options.video_track - 1}]"
+                            f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+                            f"crop={width}:{height},fps={options.fps},setsar=1,")
+            if options.mix_video_color:
+                graph = ("[1:v]" + ",".join(boxes) + "[base];" + video_source +
+                         "format=yuva420p,colorchannelmixer=aa=0.47,"
+                         f"trim=duration={duration},setpts=PTS-STARTPTS[bg];"
+                         "[base][bg]overlay=shortest=1[comp];[comp]" + ",".join(texts) + "[v]")
+            else:
+                graph = (video_source + "format=yuv420p,"
+                         f"trim=duration={duration},setpts=PTS-STARTPTS[comp];"
+                         "[comp]" + ",".join(texts) + "[v]")
         else:
             position = "x=W*0.235-w/2:y=(H-h)/2" if side else "x=0:y=0"
             graph = (",".join(boxes) + "[base];movie=artwork.png,format=yuva420p[art];"

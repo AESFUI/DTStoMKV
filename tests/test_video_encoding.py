@@ -94,6 +94,18 @@ class VideoEncodingTests(unittest.TestCase):
                 self.assertGreater(int(corner[expected]), 40)
                 self.assertLess(int(corner[other]), 30)
                 self.assertGreater(int(frames[-1].max()), 150)
+        mixed = self.folder / "background-mixed.mkv"
+        with patch("dtstomkv.core.sound_color", return_value="0x00ff00"):
+            self.engine.convert(source, mixed,
+                                Options(video="visual", layout="video", video_track=2,
+                                        mix_video_color=True, resolution="160x120", fps=5, crf=0))
+        raw = mixed.with_suffix(".rgb")
+        self.engine.run([self.engine.ffmpeg, "-v", "error", "-i", str(mixed),
+                         "-f", "rawvideo", "-pix_fmt", "rgb24", str(raw)])
+        frames = np.frombuffer(raw.read_bytes(), np.uint8).reshape(-1, 120, 160, 3)
+        corner = frames[-1, 5, 5]
+        self.assertGreater(int(corner[2]), 40)
+        self.assertGreater(int(corner[1]), 60)
         with self.assertRaisesRegex(ValueError, "Видеодорожка 3"):
             self.engine.convert(source, self.folder / "missing.mkv",
                                 Options(video="visual", layout="video", video_track=3,
@@ -104,7 +116,7 @@ class VideoEncodingTests(unittest.TestCase):
         cli_output = self.folder / "cli-background.mkv"
         result = subprocess.run([sys.executable, "-m", "dtstomkv", "convert", str(source), str(cli_output),
                                  "--video", "visual", "--layout", "video", "--video-track", "2",
-                                 "--resolution", "160x120", "--fps", "5"],
+                                 "--mix-video-color", "--resolution", "160x120", "--fps", "5"],
                                 capture_output=True, **process_options())
         self.assertEqual(result.returncode, 0, result.stderr)
         videos = [s for s in self.engine.probe(cli_output)["streams"] if s["codec_type"] == "video"]

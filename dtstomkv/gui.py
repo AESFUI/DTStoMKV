@@ -23,6 +23,7 @@ CHOICES = {
     "max_channels": {6: "5.1", 8: "7.1"},
 }
 CHECKS = {"use_cue": "Главы CUE", "copy_ac3": "Копировать исходный AC3",
+          "mix_video_color": "Смешивать видео с цветом",
           "convert_48k": "Конвертировать в 48 кГц", "normalize_channels": "Назначать каналы",
           "overwrite": "Перезаписывать файлы", "follow": "Автопрокрутка"}
 PATHS = ("source", "output", "cue", "image")
@@ -39,8 +40,8 @@ LABELS = {"mode_label": "Режим", "video_label": "Видео", "source_label
 FORM = dict(source="", output="", cue="", use_cue=False, album="", title="Full Album",
             video="none", resolution="1280x720", layout="color", image="", video_track=1,
             codec="lpcm", bit_depth="Auto", sample_rate="Auto")
-DEFAULTS = dict(mode="simple", copy_ac3=True, convert_48k=True, normalize_channels=True,
-                overwrite=False, max_channels=6, bitrate="448k", follow=True)
+DEFAULTS = dict(mode="simple", copy_ac3=True, mix_video_color=False, convert_48k=True,
+                normalize_channels=True, overwrite=False, max_channels=6, bitrate="448k", follow=True)
 
 
 class Controller:
@@ -78,8 +79,10 @@ class Controller:
                     row.extend([("title_label", 45), ("title", -1)])
                 yield row
             yield ("layout_label", 119), ("layout", -1), ("resolution_label", 100), ("resolution", 135)
-        if v["video"] == "copy" or (v["video"] == "visual" and v["layout"] == "video"):
+        if v["video"] == "copy":
             yield ("video_track_label", 119), ("video_track", 90)
+        elif v["video"] == "visual" and v["layout"] == "video":
+            yield ("mix_video_color", -1), ("video_track_label", 119), ("video_track", 90)
         yield (("codec_label", 119), ("codec", -1), ("depth_label", 118), ("bit_depth", -1),
                ("rate_label", 90), ("sample_rate", -1))
         yield ("copy_ac3", -1), ("bitrate_label", 100), ("bitrate", 90), ("channels_label", 110), ("max_channels", 90)
@@ -160,6 +163,7 @@ class Controller:
                           resolution=v["resolution"].strip() if v["video"] == "visual" else "1280x720",
                           image=v["image"].strip() if layout in ("left", "background") else "", layout=layout,
                           video_track=v["video_track"],
+                          mix_video_color=v["mix_video_color"] if layout == "video" else False,
                           bitrate=v["bitrate"], max_channels=v["max_channels"], overwrite=v["overwrite"],
                           copy_ac3=v["copy_ac3"], convert_48k=v["convert_48k"],
                           normalize_channels=v["normalize_channels"])

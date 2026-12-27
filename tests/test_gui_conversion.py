@@ -44,9 +44,19 @@ class ConversionWindowTests(GuiCase):
         self.assertEqual((options.video, options.video_track), ("copy", 2))
         model.assign("video", "visual")
         model.assign("layout", "video")
-        self.assertIn("video_track", {key for row in model.rows() for key, _ in row})
+        keys = {key for row in model.rows() for key, _ in row}
+        self.assertIn("video_track", keys)
+        self.assertIn("mix_video_color", keys)
+        self.assertFalse(model.values["mix_video_color"])
         options = model.snapshot().options
-        self.assertEqual((options.layout, options.image, options.video_track), ("video", "", 2))
+        self.assertEqual((options.layout, options.image, options.video_track, options.mix_video_color),
+                         ("video", "", 2, False))
+        model.assign("mix_video_color", True)
+        self.assertTrue(model.snapshot().options.mix_video_color)
+        model.assign("layout", "left")
+        self.assertNotIn("mix_video_color", {key for row in model.rows() for key, _ in row})
+        self.assertFalse(model.snapshot().options.mix_video_color)
+        model.assign("layout", "video")
         model.assign("image", "Фон.jpg")
         options = model.snapshot().options
         self.assertEqual((options.video, options.layout, options.image), ("visual", "left", "Фон.jpg"))
@@ -56,6 +66,7 @@ class ConversionWindowTests(GuiCase):
         keys = {key for row in model.rows() for key, _ in row}
         self.assertNotIn("image", keys)
         self.assertIn("video_track", keys)
+        self.assertIn("mix_video_color", keys)
 
     def test_48k_check_applies_only_to_lpcm(self):
         form = self.window
