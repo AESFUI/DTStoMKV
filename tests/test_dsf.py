@@ -87,5 +87,5 @@ class DsfTests(unittest.TestCase):
             audio, video = engine.probe(output)["streams"]
             self.assertEqual((audio["codec_name"], audio["channels"], audio["sample_rate"]),
                              ("pcm_s16le", 6, "48000"))
-            self.assertEqual(video["codec_name"], "h264")
+            self.assertEqual(video["codec_name"], "av1")
             self.assert_channel_tones(engine, output, (220, 330, 440, 0, 660, 880), 48000)

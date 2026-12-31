@@ -9,7 +9,7 @@ from .artwork import LAYOUTS
 from .audio import audio_duration, audio_encoding
 from .cue import parse_cue, write_chapters
 from .ffmpeg import Cancelled, EncodingProgress, FFmpeg
-from .video import video_arguments
+from .video import AV1_PRESET, av1_encoding, video_arguments
 from .visualization import visualization
 
 SUPPORTED_EXTS = (".mkv", ".aob", ".wav", ".dts", ".mlp", ".mka", ".ts", ".flac", ".ac3", ".m4a", ".truehd",
@@ -33,8 +33,8 @@ class Options:
     resolution: str = "1280x720"
     bitrate: str = "448k"
     fps: int = 10
-    crf: int = 23
-    preset: str = "ultrafast"
+    crf: int | None = None
+    preset: int = AV1_PRESET
     flac_level: int = 8
     overwrite: bool = False
     normalize_channels: bool = True
@@ -71,8 +71,12 @@ class Options:
             raise ValueError("Некорректное разрешение")
         if self.video == "visual" and any(int(n) % 2 for n in self.resolution.split("x")):
             raise ValueError("Ширина и высота должны быть чётными")
-        if not 1 <= self.fps <= 120 or not 0 <= self.crf <= 51 or not 0 <= self.flac_level <= 12:
-            raise ValueError("Проверьте FPS (1–120), CRF (0–51) и уровень FLAC (0–12)")
+        if self.crf is not None and not 0 <= self.crf <= 63:
+            raise ValueError("CRF AV1 должен быть от 0 до 63")
+        if not 0 <= self.preset <= 12:
+            raise ValueError("Preset SVT-AV1 должен быть от 0 до 12")
+        if not 1 <= self.fps <= 120 or not 0 <= self.flac_level <= 12:
+            raise ValueError("Проверьте FPS (1–120) и уровень FLAC (0–12)")
 
 
 def save_result(result, destination, overwrite, stop_event):
@@ -134,7 +138,9 @@ class Converter(FFmpeg):
                 write_chapters(work / "chapters.txt", tracks, duration)
             if options.video == "visual":
                 visual_tracks = tracks or [{"num": 1, "title": options.title, "start": 0.0}]
-                visualization(self, source, visual_tracks, duration, options, work, label)
+                layout = visualization(self, source, visual_tracks, duration, options, work, label)
+                video_output += av1_encoding(options, layout, self.log)
+                video_output += self.video_filter(work, complex_graph=layout == "video")
 
             # Visualization always adds one input; copy uses the original input.
             command += video_input
@@ -143,8 +149,6 @@ class Converter(FFmpeg):
                 chapters = 2 if video_input else 1
                 command += ["-f", "ffmetadata", "-i", "chapters.txt"]
             command += ["-map", "0:a:0", "-map_metadata", "0", "-map_chapters", str(chapters)]
-            if options.video == "visual":
-                video_output += self.video_filter(work, complex_graph=options.layout == "video")
             command += video_output + audio_args + ["result.mkv"]
             self.log("Конвертация...")
             self.log("Генерация MKV")

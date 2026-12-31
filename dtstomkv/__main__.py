@@ -52,8 +52,9 @@ def main(argv=None):
     convert.add_argument("--resolution", default="1280x720")
     convert.add_argument("--bitrate", default="448k")
     convert.add_argument("--fps", type=int, default=10)
-    convert.add_argument("--crf", type=int, default=23, help="CRF H.264 (по умолчанию 23)")
-    convert.add_argument("--preset", default="ultrafast", help="Preset H.264 (по умолчанию ultrafast)")
+    convert.add_argument("--crf", type=int, help="CRF AV1 (0–63), по умолчанию зависит от оформления")
+    convert.add_argument("--preset", type=int, default=Options.preset,
+                         help="Preset SVT-AV1 (0–12, по умолчанию %(default)s)")
     convert.add_argument("--flac-level", type=int, default=8)
     convert.add_argument("--overwrite", action="store_true")
     convert.add_argument("--ffmpeg")

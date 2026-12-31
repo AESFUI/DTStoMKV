@@ -114,3 +114,4 @@ def visualization(engine, source, tracks, duration, options, work, format_label)
         graph = (",".join(boxes) + "[base];movie=artwork.png,format=yuva420p[art];"
                  f"[base][art]overlay={position}:repeatlast=1," + ",".join(texts))
     (work / "visual.txt").write_text(graph, encoding="utf-8")
+    return layout

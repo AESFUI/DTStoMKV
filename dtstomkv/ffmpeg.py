@@ -146,10 +146,9 @@ class FFmpeg:
             return ["-/" + name, "visual.txt"]
         return ["-" + name, (work / "visual.txt").read_text(encoding="utf-8")]
 
-    def require_h264(self):
+    def require_av1(self):
         if self._video_encoders is None:
             listing = self.run([self.ffmpeg, "-hide_banner", "-encoders"], capture=True)
             self._video_encoders = set(re.findall(r"^\s*V\S{5}\s+(\S+)", listing, re.MULTILINE))
-        if "libx264" not in self._video_encoders:
-            raise ValueError("В установленной сборке FFmpeg нет кодировщика libx264. "
-                             "Установите сборку FFmpeg с поддержкой libx264.")
+        if "libsvtav1" not in self._video_encoders:
+            raise ValueError("Для визуализации AV1 установите сборку FFmpeg с кодировщиком libsvtav1.")

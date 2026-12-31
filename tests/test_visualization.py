@@ -136,7 +136,7 @@ class VisualIntegrationTests(unittest.TestCase):
             cue.write_text("TRACK 01 AUDIO\nINDEX 01 00:00:00\nTRACK 02 AUDIO\nINDEX 01 00:02:30\n",
                            encoding="utf-8")
             engine.convert(source, output, Options(video="visual", cue=str(cue), resolution="640x360",
-                                                   fps=5, crf=0))
+                                                   fps=5))
             self.assertEqual(progress[:4], [0, 50, 100, 0])
             self.assertEqual(progress[-1], 100)
             raw = work / "frames.gray"
@@ -146,10 +146,13 @@ class VisualIntegrationTests(unittest.TestCase):
             track, album = frames[:, 230:254], frames[:, 256:280]
             # Two identical 2.4 s tracks. Frame 12 is the first frame of track two.
             self.assertGreater(track[0].max(), 200)
-            self.assertFalse(np.array_equal(track[11], track[12]))
-            np.testing.assert_array_equal(track[:12], track[12:])
-            np.testing.assert_array_equal(album[11], album[12])
-            self.assertFalse(np.array_equal(album[0], album[12]))
+            # Compare glyph changes against compression noise in repeated frames.
+            def difference(first, second):
+                return np.abs(first.astype(float) - second).sum(axis=(-2, -1))
+
+            repeated = difference(track[:12], track[12:])
+            self.assertGreater(difference(track[11], track[12]), 2 * repeated.max())
+            self.assertGreater(difference(album[0], album[12]), 2 * difference(album[11], album[12]))
 
     def test_modes_log_audio_and_visual_frame_contains_format(self):
         try:
@@ -169,11 +172,12 @@ class VisualIntegrationTests(unittest.TestCase):
             captured = {}
 
             def inspect(*args):
-                visualization(*args)
+                layout = visualization(*args)
                 staging = args[5]
                 captured["title"] = (staging / "track0.txt").read_text(encoding="utf-8")
                 captured["format"] = (staging / "format.txt").read_text(encoding="utf-8")
                 captured["timer"] = (staging / "timer.txt").read_text(encoding="utf-8")
+                return layout
 
             cases = (("none", source, "LPCM"), ("copy", source, "LPCM"),
                      ("visual", source, "LPCM"), ("visual", dts, "DTS"))

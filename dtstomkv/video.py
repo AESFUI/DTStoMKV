@@ -1,8 +1,18 @@
-"""Video input selection, H.264 encoding and moving backgrounds."""
+"""Video input selection, AV1 encoding and moving backgrounds."""
 from pathlib import Path
 
 VIDEO_PATTERNS = ("*.mkv", "*.mp4", "*.mov", "*.avi", "*.webm", "*.m4v",
                   "*.mpg", "*.mpeg", "*.ts", "*.m2ts", "*.wmv")
+
+AV1_PRESET = 8
+AV1_CRF = {"color": 24, "left": 24, "background": 28, "video": 32, "mixed": 28}
+
+
+def av1_encoding(options, layout, log):
+    profile = "mixed" if layout == "video" and options.mix_video_color else layout
+    crf = AV1_CRF[profile] if options.crf is None else options.crf
+    log(f"Видео: AV1 — SVT-AV1, preset {options.preset}, CRF {crf}")
+    return ["-c:v", "libsvtav1", "-preset", str(options.preset), "-crf", str(crf), "-pix_fmt", "yuv420p"]
 
 
 def background_source(engine, source, destination, data, video_file):
@@ -31,8 +41,7 @@ def video_arguments(engine, options, source, destination, data, duration):
     if options.video == "copy":
         return [], ["-map", "0:V:0?", "-c:v", "copy"]
 
-    engine.require_h264()
-    encoding = ["-c:v", "libx264", "-preset", options.preset, "-crf", str(options.crf), "-pix_fmt", "yuv420p"]
+    engine.require_av1()
     if options.layout == "video":
         path = background_source(engine, source, destination, data, options.video_file)
         inputs = ["-stream_loop", "-1", "-i", str(path)]
@@ -40,9 +49,7 @@ def video_arguments(engine, options, source, destination, data, duration):
     else:
         inputs = ["-f", "lavfi", "-i", color_source(options, duration)]
         mapping = "1:v:0"
-        encoding += ["-tune", "stillimage"]
-    engine.log(f"Видео: H.264 — x264 {options.preset}, CRF {options.crf}")
-    return inputs, ["-map", mapping, *encoding]
+    return inputs, ["-map", mapping]
 
 
 def color_source(options, duration):
