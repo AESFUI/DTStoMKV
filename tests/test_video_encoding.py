@@ -17,10 +17,10 @@ class AV1SettingsTests(unittest.TestCase):
         for layout, mix, expected in (("color", False, 24), ("left", False, 24), ("background", False, 28),
                                       ("video", False, 32), ("video", True, 28)):
             options = Options(video="visual", layout=layout, mix_video_color=mix)
-            args = av1_encoding(options, layout, lambda _: None)
+            args = av1_encoding(options, layout, lambda _: None, "libsvtav1")
             self.assertEqual(args[args.index("-crf") + 1], str(expected))
             self.assertEqual(args[args.index("-preset") + 1], "8")
-        args = av1_encoding(Options(video="visual", crf=0, preset=6), "color", lambda _: None)
+        args = av1_encoding(Options(video="visual", crf=0, preset=6), "color", lambda _: None, "libsvtav1")
         self.assertEqual(args[args.index("-crf") + 1], "0")
         self.assertEqual(args[args.index("-preset") + 1], "6")
 
@@ -66,7 +66,7 @@ class VideoEncodingTests(unittest.TestCase):
                                     "-map", "0:a:0", "-f", "hash", "-"], capture=True)
         self.assertEqual(audio_hash(self.source), audio_hash(output))
 
-    def test_missing_encoder_fails_before_staging_and_does_not_affect_audio_mode(self):
+    def test_missing_encoder_preserves_output_and_does_not_affect_audio_mode(self):
         self.engine._video_encoders = set()
         output = self.folder / "keep.mkv"
         output.write_bytes(b"original")

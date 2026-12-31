@@ -146,9 +146,11 @@ class FFmpeg:
             return ["-/" + name, "visual.txt"]
         return ["-" + name, (work / "visual.txt").read_text(encoding="utf-8")]
 
-    def require_av1(self):
+    def av1_encoder(self):
         if self._video_encoders is None:
             listing = self.run([self.ffmpeg, "-hide_banner", "-encoders"], capture=True)
             self._video_encoders = set(re.findall(r"^\s*V\S{5}\s+(\S+)", listing, re.MULTILINE))
-        if "libsvtav1" not in self._video_encoders:
-            raise ValueError("Для визуализации AV1 установите сборку FFmpeg с кодировщиком libsvtav1.")
+        for name in ("libsvtav1", "libaom-av1"):
+            if name in self._video_encoders:
+                return name
+        raise ValueError("Для визуализации AV1 установите FFmpeg с кодировщиком libsvtav1 или libaom-av1.")

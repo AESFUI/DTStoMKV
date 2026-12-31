@@ -8,11 +8,16 @@ AV1_PRESET = 8
 AV1_CRF = {"color": 24, "left": 24, "background": 28, "video": 32, "mixed": 28}
 
 
-def av1_encoding(options, layout, log):
+def av1_encoding(options, layout, log, encoder):
     profile = "mixed" if layout == "video" and options.mix_video_color else layout
     crf = AV1_CRF[profile] if options.crf is None else options.crf
-    log(f"Видео: AV1 — SVT-AV1, preset {options.preset}, CRF {crf}")
-    return ["-c:v", "libsvtav1", "-preset", str(options.preset), "-crf", str(crf), "-pix_fmt", "yuv420p"]
+    args = ["-c:v", encoder, "-crf", str(crf), "-pix_fmt", "yuv420p"]
+    if encoder == "libaom-av1":
+        speed = min(options.preset, 8)
+        log(f"Видео: AV1 — {encoder}, cpu-used {speed}, CRF {crf}")
+        return args + ["-cpu-used", str(speed), "-row-mt", "1", "-b:v", "0"]
+    log(f"Видео: AV1 — {encoder}, preset {options.preset}, CRF {crf}")
+    return args + ["-preset", str(options.preset)]
 
 
 def background_source(engine, source, destination, data, video_file):
@@ -41,7 +46,6 @@ def video_arguments(engine, options, source, destination, data, duration):
     if options.video == "copy":
         return [], ["-map", "0:V:0?", "-c:v", "copy"]
 
-    engine.require_av1()
     if options.layout == "video":
         path = background_source(engine, source, destination, data, options.video_file)
         inputs = ["-stream_loop", "-1", "-i", str(path)]

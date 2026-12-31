@@ -137,9 +137,10 @@ class Converter(FFmpeg):
             if tracks:
                 write_chapters(work / "chapters.txt", tracks, duration)
             if options.video == "visual":
+                encoder = self.av1_encoder()
                 visual_tracks = tracks or [{"num": 1, "title": options.title, "start": 0.0}]
                 layout = visualization(self, source, visual_tracks, duration, options, work, label)
-                video_output += av1_encoding(options, layout, self.log)
+                video_output += av1_encoding(options, layout, self.log, encoder)
                 video_output += self.video_filter(work, complex_graph=layout == "video")
 
             # Visualization always adds one input; copy uses the original input.
